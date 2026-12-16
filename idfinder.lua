@@ -1,203 +1,618 @@
---// Protected by CocaCola Obfuscator v8.0 SLATE-HYPERION (luau-max | Universal Executor Safe)
-;(function()
-local Oololl_I_=bit32
-local Ool0ol01_,_I_0O_0O1O,O0I0o1l0O1,O11_ol_Ol,l_lOo11_11=Oololl_I_.band,Oololl_I_.bxor,Oololl_I_.lshift,Oololl_I_.rshift,Oololl_I_.lrotate
-local _o__OO,O_O0oOo_,l1lO100I_,l_10Oo_=string.byte,string.char,string.sub,table.concat
-local function OO0oOI0(a,b)
-local al,ah=Ool0ol01_(a,0xFFFF),O11_ol_Ol(a,16)
-local bl,bh=Ool0ol01_(b,0xFFFF),O11_ol_Ol(b,16)
-local lo=al*bl
-local mid=Ool0ol01_(al*bh+ah*bl,0xFFFF)
-return Ool0ol01_(lo+O0I0o1l0O1(mid,16),0xFFFFFFFF)
+-- Delta Emote ID Finder (Compact & Smooth Edition)
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local player = Players.LocalPlayer
+local GUI_NAME = "DeltaAnimFinder"
+
+-- Cleanup any previous instance cleanly
+local function destroyExisting(container)
+	if not container then return end
+	local old = container:FindFirstChild(GUI_NAME)
+	if old then
+		old:Destroy()
+	end
 end
-local O1o11oO=[==[RqUs8j-zkpEDn0YAhZHIuP4Jw15GfoKTgSNyCOiet39rc7VXWxlB6mQvFM2bda_L]==]
-local _lo0l0=[==[y7uUcFcqlcUTXR4UXMRncGe8OEyVYBu8DlWFXKwDR9TIvTgteKQOWy5ly6ocRz_vKzOnmPSs-qWTJkPNUNt3uBedUqTxmarB6t91II6vfrMptowN1k8AH7HdGtmxwIUbCMSUd85XBoRqlSmmTIZjLcTRuhGKOgT3de222qeMBsbp5oy9PsrThZnKfjXYitKWrkOJnHmKM-uLbdjAFlPe74ab4ZHQk5iPGwwCkAJagUKCgxzS-O5nngF083l9kQrb7z0TRBxkoLGfqPUHpNXObjrsMQs1jXLkDtMd50-kPZqYV-7iu9bGtCZ6rKVyeM28hEsAjJ5iFiAv-WOoNLrgH2X-apTjKrADC1cBRRuqRWgpRgf0qRWAUgwDsgkTYgUfsDEeVW_JTpr8kg_pyh5o2i6Mn4zk0ZCRL-JsR7dtGUJubINiTVcjltKPSWnuquIWIjXAvbF0RYYDmguo0vWoWqk5Z_uH3b7N5ETbRB4CK-EDyxCZayK5Rd6eyeUmRChi76BhTUfFSlbm7kGUFAEjJ5al2rRiGFf7t_t2x9Zm4q5CSSGB2OQZkK3IuwMLTWllD0eyOwQwOe0aGGJDz9xbtwMZoenFJtvHNOwfcN30qh_aKR7Ro7I5mWhnhQT_XoejxJbZhMF2R3Oft8WsGoqb0qe_EoBO1GW_L7TrhNueaY7HsoGPHjyDvgEyKMduIh5KqVAqn8ri9rmYv4g0ijMmUYuCV6PgRIla7jZPqxgifPJgIyomNhAtbSH8fsISsAmXj21qHMAW060VUnhMIPmNfWIk1OLGUPYoXXdozU4nwizPXtbNxXudjMdfUvBnc9grY93E2jWYHxXfG4hsPu0Pl8Y77NKY7RybhGySu5Gcjeh_-FktebNLXcH7kvqJDXAsdSWKZEcIcjigEcXhEOVoknLxwqgWdEdEUlesmp0oIq_yMpNP5LFzwOlFpp1dGn6GmHBRyczNHOWmo3qI_ivm6JIiczk-VVwZo2sIqtV8H4N4ec5pMiWkEpIdHibbFvaZYJSfYa2ODs86Xvihi6ZEElnnCEQsPRdsFfPFa54cQYGps0lZOFd01sKg7zIMANfQXviaPPoa7FetZywwYPYOJ_lwsMZ3lAk4cKDvjQjZ4Zyzdrx8Y8-JVQ2ME5MxuvHug7reecSY6Wl4sBqM3PdKFzidlC5uiwqXqbnpDQ89hMgHQQxlNJ0OFm7PvB4l-v6gsKmtkE5VTeZe0v4ZR5qHt0Z0SseMqbX8m8lxj1iosneVtBo75k3XEerZLqgQf3n0xNr4w_ZuW9jY3Kdf62WLKvyER17LRiryrOgKROOhe8QTWqY4KFq9PGyFR2exgEnCDVDAFDSVjP_eLsYB0Okr6cqHujhqKrV-tRwxioRWIg-Sixmq1aSXMJoHhCSAZUsQXT5Gpg7Ai4i5UlADAy5gsldDzYTUIzuHMykBLz-OpPd-ZHDDCVtB1ORSVEOIjz3zaZC4rjmzoMx174W7sbp84qn_rWFiwqsTzHXA1M5uKAN4IJiqHJf3p-FjBc_7tU6WwtPwVbqCGEKpWlVjrOA7_kZCX5oUInjWCdb_tAXtl6vQtrAazhtetZvqTNZY8XbHsIj7GfA1MJHHXgV2iNgyC_62ydQYORRG9XNY9djAc9qilnKrOHZYexU-YMP7bqrn2fEXfXWD_5gpsUnap0eXgk3Ev6jnmC-NJpa_i9fMwS2CM3-PKQ8GIJ6w6dWllqISvG_KaXyuXtL4WSjeXvQ2-6xVPUFeBOau4aMCLwyjL0GOYJr_cAqDZLlke-XBJcD7gHWeco11PObXnUFKK5CGwom1macZTegrv-hKJPnJBVH5XiUq8XJEXoqm2KOd8uDSOsIPNlYIg7MwgTSwEx1DmJltvl45l-EigWY9MsP4_tSOHTQvGovZZ5l1iQCaOlZrI8j1Sc8-5IxvG2NpQRLncyVTSCMMAF4jnny1w8LhRfLHMq2rkkiuoftFq_5p8FMtjvcG4vJSp-KeRvHm6F-Qhx-FCTn3GlYUQmj4qsAaZBpDElAtNvsCbPvLgKpQw4Rr434c5AVKGiDcvgbGz04uQbDeI1Q6zwvq-ZYU9g6NkSubbcwxJdEcjjAXtCS1kuX7Wtu7v4pJGB67HjrrfGem66toT0dYbE0FSXVGRpW9n8ZoAwGF0s5Ww5osFrZUxZaG0B0YkJmSCynAoAxTnbjpM5FsXy047lmDBT4ap8m4gjNkq03jrVGlfbaP7A0apl2z4GIZJLvfMUSmIKQ2c3qN0w8pWMHQ87x8nM1FkMEUssJItG2vMrD6J7nH5b6Vp0phCPyYDGuAiJd2PJiF9tquDHwt1QaMeSAnwkQR8T6I3ZmVadFZ_HwphJGShF9RdUA_nEe3edQ-NMsUFslQ3I9-lJ8W627CLGEE0Cm6V0PaWT8YY1LMn4WMblCUMCefvKmDJY5voIVly3OaEIjzs9kmz_nh8gzT_jurf9xshSHraIxWTUudzvJ6EuGDTqh6SSfqLVClYQNbmzFayFc9lRTLCoDUXVjeLvy8PCJGFS-5mV8nagpUxTpjVc-9wFsohMA83gQ9ldfr4UgwM0KjZtY1btoDTY4OHeMXTA1aua7Zzkt3lBEfKieimaXFeCTciu4lIGjv79jB2rB8lOiqDX1QaEt8CbY8ZPjgYydeigBDsj0zyY-E_fGceZgI3MyszMkQw5xVCUqzx7-Jn_SxLyKkhhKY6yWNqZDQpx9PefUSMsoNBmNFoM848rt5l0WDBxtkCzNY_ehBOb5Mr5g0PIMCPkA7FpqNJ_KlqYksfU-h3TTpNJG4a7LY2iTPfUhVPqTlagCvsG9a8ScPHvPIxwJRZoZ4ZdU4EGxBL2B2hfvedWY8IALJql7NMo0JtyVyP7PEoTwJ9HHY2H_Xbu1Pl_W6oqy1WJC2a3GcXEDL0mY2xjv2TY6eEGrI4ecbKJwfFM6CmtDNh4zurRFbji_dQYzknBeKj3pTlDG-w1vY-meUINQLTXw5PXBQJKJTODFZ4i3r4K6xFoSTPouSo6YwuEP43ESdFXqHXOVL1GkFal0woUk9pelT8qiZgpq9kvAWeWc-s15Jyj0jlJt1G2wfRImvkseB2OQpPmvBvVbFYRsKhCwUunR4aUfBtD2VJYg7fhXAMVHMo79cXY1mV-NTshHND3b724fF9X9ij-eElR0PDcjfNAtR9cla6BzgsH2y6H9mQoGjn7QeijBtdL-0RZxDrMaklpF_Ej8O4x6jyofCZ_xfd9pEwClTPEuVbAWM8CZi4yYlXsigrVhCzPraHVze9JsniFIjHDtqkjQTNBPWE3ML8a1pt0jdpRbVAy6hatXW9nTmLY2K_SNV5Qd3-1gUEDRP9IJvnvQFTadzrYWLT7InOxTVkPctFP-segyp-Hi9kmm5s5b778SvQTmCe6E14JOPkrAy2kZ38rNMpnc4iM7984o1JhSxFLN1yW8Wu5oh8e_HIhzGctN_Z4iQfdyNWiPCxjPYKHO6fgirK_JxJO2ILl5zYJnsoIUFlFkbmJU0U1b9Zu3NJSmCMbY3vEsdLbpOBhVydhFhTMe6TRucMaERGkBfXDnIVSA9Ag0ogOFWsxgJrzRB_Z-pAF4NV-9p-NTmzLxHPIkZN8YaSoZ1A8RLQXJ8AGMi5-rBeaf4x7NobvRmhDweTjnvAlqJfgWnb0_mi2hQH4VUE0BCPk_5BFv4nKW9Dm2O0GqBmSR3RJmCpsHhOmQQZ7BE0areSsVjmt1TGREZS11RkWMSIR29aVOsUN0JhXACQN2JbmoYr8YhT495YPRD5rMDCdw1BHlqv24pKHAHTrkN-e9MJPMw9RrbuNXKdvX12jbe1_IaHYdkuaFUEdCmT7xGk1b3Nf0MKW6GSajd81QnFQ2823lZBjfcUAW5gelAsdJC5-WdogC2jPSf5ibE8xWSltX8Jh50C9lNDoLjv8xtcau_RUsEPlH9fVuQeyzfcBtMyEl7RNl_c49L9-DLCrACKFRftqOmURVp5aO2KVIMkQr0ghd_PacwH90RLDDleAdxhx9UYlZlhjUxkphsCg6mM7UKIbjlmhEkzYPsJbnCnuX3hAb_Lq972vF6wjvl5-O64vr8dykWfgbDdS3wBWIitd924V1P5JWxSUwwBZeb6tpdWCdWOhNw7HpImrB9KuluCmTKFi-XRIT_5kt2TJermSoyJIIMF-kmIFFERFS0gTJznow7OnoHmdFthyiTXXUhfjOtdzrhjGPuWCKEVUDHbHFYUgoMMsSHuxeNvCm4eUn7Dn2DFwKxDeIaUbeznJSAJUHrQXOBMS5i0L_2giUROrZLsT6p8W8UEq4m1gWpK0TpVMlClG3Q_NZS3Dk-S4k48SZNzDJOLv6ee6PDj7oP2phrTFcUT-C577LvotWDC6fpL5r2vzCzes3euzi6KAMipnrvdsj5UTvdJO-hx-gA25qGOlcPfv2Kc3EqflOMaurx8jb9MQEPxsDWIRablOzEItLep9LobZy_bp6zfLnIrX5ujTLYZyTp48mJxBOX8kgA4ZlwT5xl2dkQQjlegqxGsfq0f2Z2rGFoGLkV1tkWcKlieOr3B7ljq4UUOL6mzeGL953XHNjTlLw8wjzF1dsVULifN3aUiIY85TBYTnWswNgIvDl2zdvuExtXdE_fcZLA_SQMxQGklW0sQKs1cs63FP4exrapb94XmtEOY7X1aflf32ljW0ZSxMmNgmnXgwdhkQFswkoZQ8W0VkluWA4m8IuruMXzf3LSLQ_0iQ3PEWo5kEDu6pSeAjVbkA6rGyEtAZZBl9sY-oKwwZB6y_wlJe_nLVEhLX9bu3BtE3_dwJJDEufVUU-dVj1B8JTn32A8ZY9wXw5ygJDdq-mesrGkf0aYJTASRv4tq6CPFmfbgkd8zDOjtLZC_ISM2kSHOA8Zqt3NsQeVJpSHetuK7pjzWq9U6FuoXhT_P-o9szimYdWTxVo8KH5flz1BRa1yd0IWZfTcrVyW7Z1GWmEs1DWWgjv46vpKxAbGq1ryjr4kWFcLWrv_8Ad3t_XAVuXPS5Y__PFyEeFOZIqoPG_xgMEVrnn2BmX2qALVP5EMDUjcGyE4UqzeLzaSENjhZ_vGfeB1geuWvt50Ah4TDeO7tHzP-Ak0GIMiaG6ATgQhldo6FeBouxPGUn_BK0AXfTaZe3nc7KhmqJhgmc6bfpspukoqF1ms5d3LOcLgMAH5etQLCN5wLvyu6T5eia4HD3y02NiGe6jwnLFbhziSivtRFGdQcY0xGiEWX7c16O-Tyo6_cQZDl2uVB_nkSug_jKVdpqo4o5tMJNAjP8qEIwDN3a8xweT_PJRBJXAxETcSi0ZOaxX8BS9f0LqNHHGvoziDiD7z_QGmyx-aP3KurX9ftbXK6UfG1aWSrDmqpK0IN9C1lYIY_l2EwQP5JEMDWJBPBP0CgEXARQ28PIIN6ZAG0uFuZ5Bv8hxRu2852JycjMPpfJSMcGC1y0uJFPB9Q4cyZcBwtx0WPznWW_l3oRUZfV9cRLqRwwKL5LmjhFLNEE_1n0EnThH4crS1Rtu-ZFQHuGyoiv9F3iC6PsEq1Y79EpOu2hOvnWqIIzySJC9OTQO10d5efhETFkM73rQEwmCCkX9rPV1Nn6Mtm4T4zOZqmCBPnV4CMIPUtiNrsxo77XFkwpdYMFtbSRphfE_BevkA7U6ocEOXAKB6UoaBV88pxI5xHyIeYMUywN7CwiZyWZAJbvL74W4nDKM1tEAqTwbkKOlQooxnYGyvEn_ysL_CIO5BcxsGJ_6bBznw0gSBbaYxoiiSmvpT1WUT2QFgCuqME2jVw69KI1SifLEb8mcEhommEVarl1omUVTPozVMP1ibODtn26_f8IRkJIblHtDAXk6vXgUyjXxCYxZ3fA9VmtdIRU0rZGCjgvS8Lq680fPWFFwjvOriQx8G5Gp3JitTZJDgzj6mnXjUU4fGxZdvBVP7pJkjk7gMRh6FPQTtqkbpGQVLo9sY0YisUHp_yHjCyoN5w9e7_yJDSPKu7MsRMmE7xbKByZXi41gfg6Qohsj5i-hWcTNetcc9vaBiDWzk0-CyUbFZuBue95ZPRN3ZxBz8YNVYEQIJdjoTQWzLguVTdNLyAGI9tco3F4n82I8SzADMUmN56eIY6REvlA4w75dcDwVQG_EaULAJGJmN8JKQOR6jM2VN98eGay3fjDuR4qt-TFwOWRGhqcW7gZVZdO0p8pW4NxQAp3n4Bq3YBeKmS934dI7gm1ukjrbV7kxBWWkcH-bndVj4EigGXD59tKuEk8X0PsGmY1BjM6h8D7ERGwrnvR9cdwpGmjK2Xt1MOrspNtI9FBUgdQgY5gJNga9GUQanCrFLmBlrHzMYO-QyhG30cxOj5bPUuW5mWIBwq3rl9xMmyYEgGLVb3bXOHwEz6-yrjD8kaviQafVvcqWpF5aNaWpyuC1-O1oSz6MakufEOk2xdERCo7Nydghky0gVmCEhyee3R8O8ALQXWdtd1c-fT7FsWeSmlTPUPrj1PFiu4jrqPHjGcgDC_wiB1eqdElUJaXJ6xFC5hGE453PcdxbAMVJgqM5_AVoHOtjKo8Uw7KWxFdSiz8-FTgUhdCUKogSXz0HDODeOBs5tZWi6AiXm18T2W-DJvaFrSB8jGnp5cwXwOsMOAz7K6uWVM9nB_SkoySWyAGsNdg2CLg6eMzg1EtaOOwseGQ-yjAYAkylSn8XxozEIKpuJQWqC3tcUPXf_XzCscxN_Tla7GpSygYEAoygQKb6yrkH1RedfQwcOFPIvNjIUZ9fgOJD3-yU1_DJz2FvLOkkTznnU9GY00t-R7lCHcevJ6_FrZ3P7_2T43VTQktryEMa2UEUje3N98d-sV5ThHm0B3WpBiR2C2SBYISpCNUpP4w1jPQ6jk8vzR08T03EfxTkZJ7EwVlJhiGJdxNXDu2DyfUDG1ttanIPR-sz2tKfytVDe9qg2clfnv3MNkEEakZocbhEy3GV6zUTgC3F7LwfXQfHLiIGTQb013EVOU5TZJT6-EE8IzXqK_be9ACzakE2_2pALUCNYREvn-WVlEx8rc3ZWCFSFkEqnPagyBkYaVZ0BCH8xhOD7TgYotoj48ZIImLTk8O0-AGS9_fKrOdiG9SvgkZkzwvLbxIiX0c_RIXKCwK8TJZoMMaJjVAAvOOW2ogSzUxRAkbJWpic5jPv5_eg3zW-7YjvsAGqeVJrhlEbN1RYdXiAETKLawnx730bZJq8N6kMF3ZNXZ_TOamIkv1ZraJNsw2BmPn7-Ocus_ePIZa6qGTNemihC1lzGM7DWNN1DWkumajxFAN5zQxbn06VDWSTypNUBLMAGPRNNbBbTZd7_MA7qUpgIqMSsaQwPjXOHWgu4nLpvq1PGMmaVQl3aV5EsaW9cJKuqjDrgfnDyO-uhGr8mF5VNSff0ESVlbAPcM0cyD4_z1V_fRTKiYmRPKopq_wGmeio5T1ZB99gt3K6AFofO0ESZvRwJ4BHsB18AWBFADKJTs44_S0Zqoqdr73iMXyEmdjQwOWaep0R1KUvJL-fwLFGRZj21K9OINWnS3gYpdII8ZbfAyKM0BCdWUy6x9B13Uf-vjZBa2rMpj45cJkSfyuKnGR_DS6g_xryAl6gtj0IRW0WwcJtS2sD6MAtkSpPxdNPzhRln-mv9HyfGyrERbfkQ89CQpULRdh565Z8EaHQm14xov58c1A3PAkgDMq38XUBi1poojw_2b4o3ZqFXtvv8lDrm24dzo5zpMmLnZHueEHYoN44m-0cQWQNijfPuziZlc1g_nVh_qpPRJ2CKu3D2d337JdU7cOVeQjKD1BY6BsZ_auth5K9fBraAAti1FtfV6yOBBNSjaxAwbBKiadeeYQ9PKVsdk5mqLczCXVle1b8rDqoGFPopumEDZrwfzTkcE3lZ4VOcJGj1cviZWk8CxzZRbwX1aFBM4np4Tp8W8XfxI0pZCJQrgUnNI5val8s0LsQJP1nrqiBCDuZlQoBzQekbGnXl6BtYO2tuwG7ui2K8aYPz7qCJBEBeUi0UhCjNXZxqQjAjyrOBiTfEP2LFWpij4T3w-bpUDIHT2vECjE7J097FkjHDdby3I5UkS9AmQrNlh3q6Orx4-mfirFgbjTr8s99JFxqJf5zELdr8yQZNsmJ61MiYwuQqbv7dT19rvsiw4EEL4fEOK_GJBgiJttwVEmIhiLUxkMDJF7y9mwtcXM-tgREZ7JMitGAlrzX-EpGHlXoWkpixIKI7HMiTYRmghu7OnrTm2mvvVMXBOLw-VpvvkzWwy2HQPVUTb-qQJoqVE7ih1cUCgnuzBL6Q0SGJGvaH8nkRjlGsH_RPnptAKTbvrUb-8lMqsXAYep6fA0CM1J-7ShXJU6dDzouvU3LGAsSkyMiu8VfdufysKpBtWx0WgsiWlB8AZCdNEltJhrXbicVQk87L3atat-0yia9RMGo9ZJOXAULMeChhuIzfVdmJedv9m6mNbnlYX9wrpLWhEuvX9iqLz0Db95snoxU6aSiedH0UEy9pWpsxUb-OUrSK-e8gfHHkfKdKwpI7IbXsu1P7vs5SlESPiJH2DhhISchC02X6-BnLRTnjh-SbD-JdGylvO7d8e2SSnrI5xSveIbOn5Vh3HQDFaN2VgsZ3S99n8LjDRENsfW9DOa_iiWThrO87HU9csLX9PNp4Y3mJJHW4DGLY-sm3zXPCqTsTDsNq2IQpuqLOkJfurlDUXAeQXGo9LqogZ5kHl-4LnyUv42YaFdll2vG1Ah_WX_lb6-WNdRh77G7QzvQUyfrAe9Ef73lr6ISB3duvU64nxM_9m5pxclAEa3QGTUd6cS5pHlq2LIrwBktR9ypLnv8PS1V-I06S3EJiWrc5_srH4Q5FBFvFKd28_Pe4MlLq75NrOkwEY_l9PNXRqjMULsSM3XHyM2Ffkyco-7YWJiegCGilEVkynXCf1omi0tTKaTmF_tuA-wkFgtxv9In3WNcWOsdQ9TZKP1HUUEqpSQp9XZNiqvIKyF_xHe9iNa52YucDPLc7B53PYbIjDcUcTUzYq2uGFTOOJTrvGwd9vwX3i51byqygLw32L7W2tHuK1apXVeL6L1Ci6pHcaSE22OT--dRvCH5W51l_UOLScbDahXDhb5qn4anbJgbcjyJMA9EGtextKlTpkH1_6nG18D7ocq3O0mqul2Yb29uHh-X8WFg4bdp_ayNAHuIP__l1QkUtqM5KUWMEYoIZH_TLwA2jfyCmYX13t70uI83Grs1nh1xlIDmGGOisZjyHivzL3qS6tuGqNBOxEzMOPgud4tqX_D7WKe_JhbMGbt6l35kDrEzEvPY1wTUJKzcJiRl8m2TIKdPhwiIFyauEw4lBtv8l-yk1QA2EQA8Ah9hBUvQ2daEpmH3xvbtwyVn08oun2POptecUQFxHcPMc63NN3kTSr6BCAG82_PZKrrr0PfRBMrXR4NJRKnZ0_zWW3ThPV36n9U4N6R-hWAtF5YkTP1GG7wGqyI4Om20euSzxpGEND1r-l7MHPPtXtUmHB_Puxn3NHmObBx_7FALNikErOn5f9cHxfJR4CYZlAhO6f6AOs-6abO8U0ZeFHWVUSZ5evw_zSLv0mjSoDRz7emMraXr_g0A1iv4CF7AtlpErZXHJOoawBlMILMuEpAUVWaJp3IppsSm9r8CrcPgqJvaIk5fXwlyZIHeeOP8DU3RlL7h-p4_dDpbiqHgEnEIsnqrMN8q6o4e1Hqe6NEM4qD1PTVh3Hu3NLoucQ6MuA_7Ve00zDBJmvoWmJpfOAVDh9kDMfDGfV29QqXU08o9yHqgKTlo-cBbKstlolchjyA6pFhe-5tJUW2IFnWzXfC4AhqW0oi7b9TpZGSOefdsz_VRUDjDCW4Fp8XHVDVFg3Hj2_18-sD8mhF8zl0YGNwxs5evfqo6TDrp7fK6KduqJe_YKyAPiuGyUuyEgCNuF63PI-sXeHBLdSFB-CDUEYYbLlIzO9a54HplCcQqyuLsfqZpFCxFkmybIKme-RRN3GNcXgrfzJ1bqFVdTEgkR95jgdpFX96yJPZ3g4ZlsVQ1dBSsvMl6xHMqfzRYLAFcshPaVFXbqcjprzUgVeR9sXN7gY0AiZxjP2-LbRsBC1aLeTwnTTONgLq5lNCaNXHpmKFQgPzm7YpU4kknXpOTbV5ktfut960sr2WcnBN0ne6h50mw6iZTyUD3jE77qoxVjNmB6PxUtOMOKtIKAGEF9_oRznDCEX_i0rnw019Wfr9mOLDlMXvpnqQhH3Tp3M3WHtbegSCMQ9lZnOxNfT2eHW2amkS-2z0rpyst8LDROFXSdd6e6xVRyIja0OFr4SfKVPvp9hlVDp4KGrN8VmwnERG8R9dt2kzQXS9g1TP3Sh6FNhbUgtDJeLVGMadVUsdp2mDs-uP2HQ1f5Lm87ZNbxgvgAsyNXVJCltqmAIPJGB9owsnzsAGN9333djvXIio6wnWAsh-p93PbSfOd8wZyj049f1V2gUjDxX6Lf6z0ab6214E5fQKEMo9oc4bvNIX5ybw_Aiw9cvhLX76fXJwa9DZ1ew43vVSFHKUojn9qxR_OYElNNP4fyBBR-Z72gUHsk8sDhYjT3BMmLOzZxjTTR8MAi9Q-ysMQDqqO04wcPV-KjeoRxuh7Vrshr2Mmhe62SUwoiC2mgJqH52bxcvao-K_YN_duqAhbdj_Rf3yI6szTlC3djzrtqxUQqVjdxNrgQEe4ROMMLpXpOlCV23TH0pk0IEZ_-1yMplgxqFKw2HrIKoENRJNTMSJsBj9q04sy0i2BXBst0aBMn44w4FXxzNizJY-j5-gX6JpGPbNd1AMrXOIWkqDrG65-GWGJE_8GSKj6ecUzRwHA-mn9rwPEb2sMrJ0bv_ipO-Q3oJVZp2DsdqF4wHqR7dWdyQN2jmTquoqupZhOL5GzQw_2mo-KMvQWhyItF8m4RMasHEl-15ul0LdWSKttzTLELNhTv00vP2XcTxZqwF_edMmJsshxTMTIRh43KATuMADGbAKtEdm-3SLGU3781SZPi2Xbic7fZWW6Vl9EMW9GdU2n3UF_dp8F5DZ4cqu0l360WvM2yb6SsJUKRqZ9JHHvK08dxC2r5l5cJr1V6v_RlimmghVRRp_uGB7HOqMyquz0uLB4pgLaM06V-fXn1DAk27vg1VGJ0pvlRKoqbvhnA22tBgaiCREZqIKDEoY5HjwyJwUY50ZougHpXka-TCY1bgHeYuD2pnW1DIIykPOfJq6jDL2pk3gClGKYZjDPVITPut0ydkZ9hRaH3Z10SVnMWz3BBVUlei3wJVeQc1wKwKor9Fl6mE-A9_aVx2RUYBQy-AM9w3k2BED1SxQbyPBeO5VntYFsiixkPj5Jw71BW38MKftAb_HUmu09ALQpras3cIIjFhh6A7o1fOwfsI0UKAKEHpFxQaHnvxe3LIHyAR1Eh8GxxKvdYE_RNiH9hsv6f5eH8VDbIiQgh6Fxno_dpfuqaVi_CC209LpIt54IxhVQLn2uZ5KtSXgrorcKnzH9gFNXluSAf5NvmWhwbrzzIsrBU2vgLUTWm-RECR7wYRsV8OcyjIBoGeItBOoCWeQGPM0B_S47prm3bGyr6G1xGaFdviTcTabL8z473Ej15xXA3YWV8PuZrrlIlBOy70i0-6NuTcCVXEUR68K9ojnOcJqCSWznsgD-NVvOoEW6sz6ULakIbpKKecJJdFr4v9RemdIhfkNIfV8fdl5tFg0xdHizGYpQV1rVVAGJyAPhGKz8_zS7D9Tf69cc0yqaBOJOkeS4iC7PGxt70-qT-UTXa7LLvaG_v6gk6QwNtZph99DJvBI8kANbJ6SaTG1at049Z99ZDBKvu4RP_bBPH_RKejWNwsiegNSLPGmbHURkGjqMCt8d0k0Nk2B4QkignjkvRwYCAVOwEnzNFbyf0TJ7Ky2DAzWwSEySX2gIbqGtqEQV_z1k5uxzAe1ItMV9SoDkRaBAAj26A0wjMF1vb_rmg3kqiHbrahTsuS-WTknjpV47ManGGaI2Mygy9oaFRptPGbC7t3TfjImwoOMTgoEmraJ7nk81nVHSvgczwaA8MMFam8FajHsXgS4MYI3VGn2SihljeYfqzypfilUA1SQhfjK_1JfYYaGa3E21fQxwDr7GgkewDFJ6S7zTcyX_UW3At-hY1PNmutl40pWeVti_5j4R5PR_2oXbjV9dD5AFjlRqR3t49N17u7p7Jr8wgvVJFeAio5_eF_SLNb7em05goL6d8veZC6r8reumJ7oS6Rj1iQ7POkqLLyjFm1MRD6YYqdZ2jJOh3YQRXOUf_7C6evRsQ702ZXcJNd43JURzPhdEhjw-cLvAHduBNN8tWZ0ZF8dZ9nGyR_XpvsKNsrkDTS2y6x1iRz40r9cC5M_c-7mPKFg19OfmHex5c-WeC-kn0mXAtdNf1Tgn8eJV-ceKurLsoffRPGlprJC0BuVa42nq-mWAlc5o336RmPte1vRiw73om0C9JdBJw_8b5Ww8Nm1LcYFabeO9jBLiHaFoVddv0FGFN-s9ha7k5xk29q10JLAwrzGkfpdARIh_wDYkTNnfAaaZ7ZZ6gRlKW7lejxOP55-jzdtxRz-cJDLRG8aTQhxYBeLpCv1ezVP0A59Foe6n_SSaI0xJR62mdayivAs1YDrjliiGZSltYX0VdGxsJa11MMEc9BfmHcfOqSExjJj5TesUTGXbV3Gy9Gj1Meb0VPUWaiWlhkv50yYWTzK9u_sk_WOtT8iz08hTy63JQR00urSD_PyuhW0PTWtuJG2DE4pdcF3GWwpk2C7JDoZdAMlH_HLLGFw8ZxFgk0V_szYY-vNcZZ69PJRReFDl7jQ7pzUp8Nn2LS7cKxRacOmzBUONBD-e-F0zIgc3WwXLyMQk0ghR7z6PMCXRMEEfWzmzsIauNDRpfi1MKvF1-WM37bq0Ka4JODTof4DuXJVi2bVmsK8y3N-YxX5gv4xOvdQyt9MgKD3xopaA3vqGfbGvBmPOiJIEeZfZJRlVve_bMJm5rT-OsErJEKiLXManb5oFcwOHUraJtv9Tvpm-3u5v-hhhszCM0_9iyK3A3gKEQn3LtaynFD2J-FcZ0LsmRevRZaa_4h3FlvGeHo2z6eId21ZCnJt0g25bG_YJM0vq3rLPnQBrBwyv_R8JlcsXWi8xYnHgk8Trw8TvnextAY3h8tWzdIiw9Ssio_M7Da48uiJ704uZCm4XIIFP2xlnSIHiwCyFceVzE_nqP_zmCnIt4hgnHwmnzNlGVzsvAo34hiQcCz8ZkXbxnkhAx0bCBFK_-LYgB8yK-nTg_j7qW7A3Pdlmsn6xuMitk3IPJlUTK9s7ENPWomIrHMhPFwLWTvsqQH9y8nEFGbkZqBPcbRcjN-XXILgLkhCqpxftbYaK9PAr0SaHtTGH0P_yKY1bm7ql12E_YaIXO1rOf4LHelDafjylOJngD-gFNqA5iEXaR-RlfQ0QG_THAXNMQ4fcxu501wajn_ZcY_QfU8jjuV4tfbw10A4TJvD_4U8JgF9A0rchqOcwlXOM67KzWUtusY51GXQo6YcZrTFkfceXP4HzyOluPwVSSueUSzZaQsOGr3O2NIdIybCDm15DLpvSDCEm5Ak-Lc7RKGWByiZ_q3bZlL6WEGzcp5vb9ABNidIRDa8chPwAkBUhn3lgJYL_5yEx2NaCN9E8r7b6DoOXqrP1HfVj5c2NPbSA0eKLbwE7ZOOr6n5gpbeQrSt4XGnu1--aKRvHyR-keOqcexrqyHq--088cDwh7BIwK68hJWTfEPz2PlH6U1SreHfAfLXk0yYwaDX3eivj-LbmL9BvB89IU9PQmuluYPZNAekFvzrSZ7mpTA8omRxwfRR50drwVEokkDTzS3EHhtfusB2XYCi5ZfYYL-ViD3TWlpat2_Rk4CS50s_UVsrLJP4xTFD-fsFmAZUawnJ-sBONhWHeGEHKcxdmmct0Lq_hXaT6PYnFQKlQR4P6uTwdnf2AgQPiwqWUmyNkAzdoFMcc6knmTipRss7kBw73OFBUl5rs-GwCTKD41_JrN9vdiguJrNVZ3Fb24xWd-QATjl1vcyD0XaLxx4ECNfVAjlVd5yqksPDiy_xJpKklGuX7hXBjwdz-diAVAvp4re-1AB9ure8jh0Ww_horoFD4mBAs8XDvLEJif2VbLeU6csh-M_1QC78lNOUH8J0TPgJkH-lrN8hwvc6k_tpqu5X8K3wyONjo8Kxw8hYO9s4WjSzCuJyHv5DwfxeEWj0DZ_hN_Iy2gtOUfGxLyV9D8UR-Dj8nkM9UCACaw_fqBxlaBzLYQ0uKNlMKeEZSSqiaKYdFEBj1gUGHgQN1atd1cXZwWsF4EglQZ5bPxycfsZBtsZncaItqNeg7O3c4rtXTEhnRCtWAASwRJQP2zK7AQQcjLpszf-YSj13UZ373g_Cb1THLqVzLEwgIGQyb6a3DsO013uCzzOEx6xCMS201J-RAIGkAVBRQ3jksrlr1HrSpaWu0K4rPWaXWpCLV-fULaJf-WiSKAfchusMjLEBN5CdjdiR9B_3tbD9JMCdc2M07urkVNnKFImhyt_ck06f7nownxVeHA09ASdUEb53fnovEQY727pBLGfN6LXJbAvkF-EN0gOE5MWt06ZLjdsevFGGSprja44jfr-xlpOwiEnrlKDpRaUeiPm8ifyk6xMBj21rEhPQintYPiOVwvIu1Tx2jNYsow01aPQpfs2cgm5jKY7tVeuJ8lUa6OboiDg8s_ctGves2QuN9FOUYIb9cmueK3LhaHuviQiC-_QloTNkPUGC1xhOwyfJQlSWp3eFOwXyFkV0ueGslkDeRVGAO6o-SBeG5-Dk5PuXfYu8yzmpXHlXp92KC3BeOBto7NwR6LF2-rufcikMIZNAvJxFe42JJBt-_bTQQl_JxH8H38SnrNFwc518zCKBUw1g7hLMIkvwXyYAEC-y-COWrixMOCXS5T_c8S-lTRJPmuT1JyLSnIFR6bwFZxDYm0BMKVa0gvlvYS0OhI50n2f5thTLDrZl-lPnIyYuDgEkCWZgeQtzXpWtP3gab05lU0u_pp-oUdrh69xZkSDuSMYWPLFc9OOgrmcAg30LiAki1d7_CpB_3kCUPLRr8e191NUJIYHTaWMKv4fZrNT1Gm8tP-lDS-9UXO1KSnGn-HJjSyxQTOeAZrVi6a_GSog9IaLpNcAq5DnK1fTZaRbAi1a3IInSZV8l7X5UyOvj3AjDWAPTjJJ6Vz0L9wfM9uXNhYqUeznuNQCgeAHcdOfqcSqNBc8A-eFGdfvi6rrF16AHvZ533-jiTJeaBebN3T8hVag75o4iyzCHExyzqpHJ992blQhn32VDHC4DRneUbvgqI9FLr4iPyLOYaChVaw3KxAj3pIoRfG_ylEKyLae4q7z_k_dxfmqUwcIf5ODlmFJvmKQk6Ns2cz9fGMXONx9ayEZY8HJ-HNBVdhCscamIWTQNTJVgfi5SwaVeU4bFYuKVMXHhtpPI8_I-y7qZd8ElxiphbeTHYSzEYRhwHSp9EMClt6aIg0JY65NIxqbK7qgYgadnIrVbmtw_08lYLwmiptGWmNtbXgTMjTNKlr_y8NOIGFEiuubS7VVuSCyxzsYrFGS865XutZqoFsIfImEn5LiewgsQH8XLsaNYY70kUT26mc6CNV3FPexLp2j7xV5lW8qUFOuqF93MC5TRRvC-PBIm7qCIHB1Is8baaCqe5NAduVepsHmXQtE7E-XxsJKthJ7VGmh-4jhcmrPvPVWGKMjMYYlrqpsbhNH0Xan84GqybgLI8cJmB9jOb9UXCoDEnEq3zO2D7saYiAWPZetfWJAy8hahuz2ApvY6LaHvtsq-05lPJMi3tOP0ckn0yWujiZyVGno9E70HVG5lBNRM7Vt_Wzn6yyUcmna56b0xokoZ7WuSp_P1uOdmCrASxSM9ub_gmq0oTYd2PVbV1yjlUiglS7-qD_lcTadUZIUJBPAu3fRlMgE_wdxBtnSHcUxplsEltWWWdtIIv42X-EFOpVdT03AvtFxvumRIkZAfKoM_-37fa4jfYJlkGoQPd_J5WBQAEjhb_AZm0SowbXXv_5ISPzpIz6goItizYDP1Ie_tNP0ZgkvG40hd_gwtIZkLIF2j9efBbDC0wEs8r0mh1Y8sbO7vRmwQzy5Qf87Lo_cullk96XYIN6iLMGOExqM-gJehKKK_o-V2wHVcUFFsvCffa7AdZO1M6sDZ21uP-IDFDlP_wHquoySlQmEQCZv4N0oa6HDr9xcEI0rUUEmZOZhdY0kyDjEbNNu9dJ7R0B8PzybqAkq-rKcncL4nQF2m3aqiTf4qxWfFufwCz4lXcA3U8yEHNjo72D1NINjrqyF2TVH7ChZVUWGuoyjiqYbq0n8sTXrwv5E9Z-3rHkczREyolxhHzHPLlsCRE_hNLctfVNYFiippXSCeGxOdr69j3fV-VbLi-m_wDhM19bfQlmtwLulCWhjFafuGQM5XUPCdVe6KwgP5sr6cIxbVLOXppaIq15sqrQo-YgQX5ObSrU07oRooDYIAJeGOlDWwT7ObRC8OcEGpq77GolpgfXjbECi0wBv03__4e7TRngLzBAQD77i7u4lyLHRkZNicDiwiD65f5JTsclst7H0ZWfC9Wr7XhkXdxPSspuUnsAwoSl5twL9iz4fGpQc9deqH9Eq_9HFz1kHXG-vCtQdqvKWTHlQlyJfGwR4xYP7nAF_p1IuzU6jUm7_ElOyF1YmfLTruF8XfoGcUbTCqhzlgYwd64GJ9G8Njr2fFw1kVKm5I-laweW0_vyQzJAfOaKkrn5s9HUYd3Ayuw6wUibO4KygDoPu00wF7Bj5Laj8se5VpDcB3H4Fs_sfqJfT_6r6mGYxphYYkAzJ7t-yS3DCBHQE8sQyC_PZBjFSE270MpXZtx2bbeuyVCS3r_jQhwJ2MIRW-z9QJiPOUOnK59nkDCRhXlgNl7f4gy5nNt4kalXtUpUb8Me0WO6JUsxDWTT78qvP6uHjl_F3VTiThPu9g9Dk6Ml43Kzx3jsMe48DMIpFoAh7Yk64KXXK9Tz-QU1fxJ9roOvzljcAAklsaMFLL7myMO33Poxs2dHZNdhp_-AmiaOeUvo9L9LQyuYv22QF_lPWvUpSI23I16fkp0t3S5UtTc68mNoabckITra5GQ9Wd4C1ficyeGZNH0sNYzFWQXEcU6TGQhFu_yMt6dFviJuDCeqj4vaLvR-wodtbwKmQF_6biFxbO6vSm-X3QL8H52Vr_N4Q38xBNqi2vTuSv7BBqZoDCPAUjViMlX8Ju23EOK7h3fsH21J9nUmmOW-Znpn1ZFo1yJSAvqJbTIBtfHMv0c7hnUMDbkph75w2pi4lSgqOo6VY_hPUIH-Y0pTcWOmUwDHn2zfI8WoGwHzst2F2jewPCEpvL3C1eLgi4Re6nel4KUJTEJN72rpIJYgiRD-F9Scd1flxiizTtzR6zLGD89qrdL5ghTvY0c3bvyCPl-Ac4qNnBvUjV8R1-eevb2GROUarCbzmV7S1CmYCoxd3PD5S2wbJKSRK3_ZPesH57D4y8LVf8TcNs4e5e9022lrgFMDdpzEvjr7tIltAcDYdDm1_YMQX42aHwVN-VrB-x0SgHXHlZHcceFEol0aOtcoAF6t-UOxAWtqhOcLQmlbQphYkUBnRSuDKECBCiF9Wo3_nW1EKivmZ1UOoUoJ_rTYX9xe14zQte9C52HxCrKKerIS796bSybydbywmxqm033PzJSZ5dvjIL4RupOCYmu6UOmjvQaEL-Uef8OrO7C8_6CQCubXAgXGgeKJ3QJdbjIfXcrExlwsBZjhkwHO9mrS4Pnyqqe8xV9dEnCk3XIa4iIcxAMTtMJ8hZt6E2jfHnJvOt3kWC171rE0k9yy7QHs9-m5Hl8B3eGEmzOey_2sCpSmd3d4s3lVC9gWWXhG9dHzV6aBvKQhA_te55Bvw8iYUGoYm617YggJMNxKJkw3nLaAm3vUcwzksd2mMElBok6D-1MPZhDKfK6lHGWtP2o2S_d0Bpqs3AxPC9vlgdMdZWUk-fc6MrYvzXa4YwzGdOFnXGw99PqMGC6lKUtK9uej2tA4zaRB_AYWoJ_Y0n054mWJzFHO96DgYLQD511mNMFFAA0zZhjL5fhHjTd3gnCsOUX7bfhS7RrqJI1t4O0o2A7LmkXhnItVSZPJPzr9hNMeFSyeEAbEGrymDFG9H9kxdHwAVyHxa2yfkezRO-iw8obtEOptZntu9oEV8POK3tROVgEbg-HXPt-OSoon7-aE_SpC8qGlKahfG5WTX0ezgLyhR7E6xQjAw1mvS-KynT8o0vSAZ0QzmZyDvCswv4UGs6gnPgrNXvKrrT5WMNbpdrAnzr_FA6-AfWIggzDA9Eefmn6kM3YUyJzMDlWFkyWIRKlK3EVZSOC7y0iOJ4gSS68bga6OBoPzACMYFmHWotXVnQXyuBGh3YK5S3gCU29JK3qrqctg8-O_mN-B-ZxxmfMHGPASkfeBDMfRwPB6hVe2NNbwjSNR14eDcuDmamegLHHXRdFlBDOlvQqqmOPKgk3vtBTF8MclOfiMWSAhkgxoS-qSOcWAiZHOZQrcnFlMGnC2L8LIH-WgfnDzXTp_SA0A-rSr-Knm8RAOjpOO4munrsS0gHo94NUQPQQdmGCDACYkoOBxxcvO0PYcMMtH9ZjMnlMTA7MnE6GRpmsnhHv2T_92rYD1AxElTmzKNDMunbgsGJ20GZGGxi0i5-W3TIfk7oOHjEbvd772gfclonwnC4FYTZ-WVQ0O3JqqqS7l9pCO27x5zmEyb-DRCZ0zwkhK7l37iJnRzj-2PwTHXi-Mm23jblItdgYyt34vlDqaH5hDJM6HwRJjbH29VsPZj5J593AyJNm9F3CpSqvNeDFrZLv403YPEGWUdONj1B5-vhQGm7ztg75jyPFnnRV2M2g-MZ2pomTCVpers40hbRwIVTh227Slj4nHUwA8OsGYGyU0VEnwZktT4D4_SywKMWe8UDvf3Mpwbb9iDZ65vn9iB1eTV9jtPN33kU-niuXXPYYUmvwjMuSiNM1llW8ypcYtAs6tBB0C4o6gvJhRbsOwKss4X8N542d4jqczsDzT676MFQ_9e4MSyH-SlRYTSCpxmkpkcsVzRDW7fFYKN21vbNrJ4SB-lmW-Sk9-gnoiqDiAI-zofaD9duD15ID72OXQND0_8jighlC8qJF2wRKHiMiWiosWaIkc4b7UwFjmK2eXfcKB_kR1b-Ka5JhcfioZPFxlEZmQ0RyLKkw4Rgr1IVLeHqU9Qt96vO_7fGhO24DyND2KXr_MEmf1ZJOfBR_c8GJfVCZpvHn02nUS2odOkRxPWodLiSJZuPv9HkltFYMFeKnzlCHz_W8PYMuQ2cRGzh1kX_lsaW6Oq7EZrrzOotFE3NwhsUONpp1J4D4GfWMdmuFCt71eRbZd15jqRyPTK4MIXUu6C1H_sUrVg3llF8Z5t-tfw4nksNymXC_YZblCHnzhiwc_d0xpaWduM5mIJSyU5YoRSRNPRlbuhcLpO2xmEgSxDdhh-JaknoCMFRcGda8bLIABirYtPY3o6q48ROcm6yUSXwUYN7uj_UCtRPQcbKe2FTV4O8ydKjY8dOzvOCUDeINkUIjR_ks18xwKE-nYbUHxrlyd0lAmsC2_CiSyZm-LBFyarq-yYLzHbXQ0LoCEIIrNHLta8R5DQuw7Gp8hsDeJwtyvf27VfCCyYP5jzID-m8nOUSG9pLDKfMUC_nH7rF2KE10lBThKH8KIUStI2Uan0YnozcqVUoqG9OzwU4bHWbzFr2CuczcHSrCkmGhuyNejsv0qVJVKLKeH-rr8JF1l_YOI5O9w09CPIJCkIJ5d31P5z675XteD2bvq-gIYX22JqG63nzWNgqDCWsdewv-C9u-j0oNIOZIXgCjGWm0OhT0knX4YbcE1NAsokxEuSp4EcUgngcZGWhacU4eRa29J78RKTgUSi-LbvCzoIGIj_x-z6SOUdIBmgdHjODBFN2TwgggOklzPTwZxZmcyFWUJ2RjRErn8MkOw2r_lNuGxkOC-5o6eZcvYi-z2bZSD9q4khDbdbbfTF2IkYlovVsGz3LtKdZI89ivzJvlTakDPCi_Mi_yGZae0-A17EK6m5P9f_Yuv0HuQkp5EAJhw1e1jgJZg4gkDA0mRA-U4nUI50jrT0pv9S6gnowJ67fxNMwjeGpAJAVSe_zqBME7q6wVDXZl6qWRaJOk5Bn_0N7qE_2IjGFXiU9kx1OnRXRzsBRU94C5PwWFEPaJNQQInzuxG3DR-6Kkw057DDZtkfD8Mc5azZq08t3eIPhHjkfp25GgbVyI2jKX-qXRDb3LOR7E5nimBbYCdEkH_VsztqKW-_9mzWYSRO9g1MNmjXE3M7iXtvUbDjctTupSyPfkAjWelvNmljUMRVHHuTsc29AgbsQ_6dCEcg34gpJrF-vE90dhx-2L8-XbRPTQIouaNO4kcvwGTA-XaQgRTfZHRQ1THYVJYTTwKzOaCZhRZzo4dcbujGjFnxOCwchyZFEf6xKUnAkHQfxqgzMdw86Mu4vL3TAvTHWkwxCsd0B97MKCDhvsqAJIh6eD_yAd86mlU_eJSpXMprs-7lGZ2pnMt2TOorMc8U-MAgRzKsRsxxc6dTOXM0o5kUefJzWYnT-0WXdjHG4Kz5NSVZ7jxS0ELIbMguN2RZIe692Jt1-eGfcRdybqnP7WYdOJQ_-54JNI4yhShW46gjGITVyAshnhQdsY-b-OkD_hrlZWB_US29bBME23-iw8yViSIE0-LXfDM4KqcMVF59A9aoMqO74mMppDCKgmy00G4jmfYu9HsZjnDOdF4UGhmbMJZOU1mNfLql30oAqgZBQWXG4l7VboSTqyKn_o_3DvD9ucvA_vQ4W1fhdE1xOS2bhkmu6WBUiLfCzuwACtlxFtuDw46_tCB0lFqNv7GIlHUUWdS-bjFDL9Ejp8MK6srxOWjr2Nu4pp7YqZunM2KWlSQ4RnNFjLkiGlxkuM7OSH68ZtfBzNkKK5ST0G6u5OBZ_4XV-Jzo-9xG2Zem7oi2V21N_JbGvNYh_j7QlCZ4yJn5B3YImGK7y4xogFmbENfLMqiWF-AQJKoLSWk_zDoQJAwviBdeUg_QdT74fEORK8Bv_2ks58wDiXjM-IKL904nEuk8BHLUVVUWgjYFXpdxrzy2oVe63A2LIz2PG-Uosa0dLPzTJbozLi9JZ-t_pL-ZhElel7P1XfgGVc62qAnYV3hnJ5PzB2-MAT8p9IrzXqlX4Zn8tbVStCPFSfMqRl46cX9g9Qv3QTR3jATewvMj1xQCzDHBsyy7YWNGFUMIkt8kuGkTFYG07zrtfJ9acf8vvZRO5VIcMDc4XwZSEZpt5NxHYfL8DMQe-UBoi5KMZg0QtKZgWED4yE_VGnOo_AeoFIR091V74qGmmveoJ-NgJPhfbxHnXPpGdvDyn6z0sLtXyb_nVi-Hl204zNq6nK07HhtQs9CV_oLR9j3-sayYiGNH63t3p7TLpeGhUO3rOZL4Mvys9rHiYfOZGGGNJfaVjOdg3i3dJ_ainAhz6q1InEVSMXDm26YGo4oJ7ssu3aXYsVf-Hx9Mjf-csfRw_SRQ5rzmy2A6nYYiKvm_WFZBNnYok1uu-ULe2CH3G1T__09kvVpZiPmZu6Q3LSGqTf1h4zXd9bboUatCZGzlnZKlFLL7mOj4L1Apv94KxXitwZ0mYzAqdJytUup9-rydlVvAM99A3X0WQGPb8BTSbYfEEZzGImkq-yxaxILaYc_x31qsITaSY7l6SsXv18i79XvjvePfkFhdPYrnBgP4ucaiajtDgfAnV0GxGSJr3DcaGuqImkEE7tt4ttmojUG-_10b6n_w58_0iStuoWlZyPZlzy5bM9bgG8M1AUv0vZLzsmGp6zwqA1dUYDiHkjI_hxrYt8VJeLQo40wzqFN5Bn5hQyYhap-Szpkkw0Fr-bGFWubt01eVQmI28qvx2-IkibmIz1Ml0G2Rg5fVAkF7qzwvGuLfqdkAr7-ZgtN_tGrX86GVpsgLyU6-R1MDafmuo46X-I76zMohU9YLK1vY3YnMmqTO232k2Ma1tkRIvAnfZiZ2mtt52qb-q401Q8UVRmIkb8M3DWIa4HpyQsKz3Sz5VJ7lIoZgl4PPlxUsEwy2FmxztHLn8irRy104DszXST6FMOuqPIYY1SMxrfac9nYjZQ9ojrZh3HXym018EtC0MeeyF5AcLmJhDWHQAaz5scXlE19R01P--489WGY0f-PsaNsdpeUR8uKPagoyUa2vCF6HCgD1HBcy0b9MfzB43skgGJMKUcuSpO1j_9UZqcCo_ypYWW9t4rEI9p25AYyrrp0jfFXlxJtvJM_B3PHJ-Rk5JuxtM4MBv3orWl5SDNfaqNMXi4FNO9mzGHG9Q4OI5w5Ftfl-zHfxZE_7gUO9nSaRL0gJWOwq8Oiqfj77nMEOjNMtRY5S3-uKHep7IqWg_lM3ws1_CVuWoZx5-6pldhucciYGBJK-J_JCbRSwPR_93noV_1aNe28EX4hNx58kJE8RCVLFs_iKudd8kPiPp53ktG9_ltS9JRkvrOVVtePGoDhzZg2RLgz3tLa3KJNA3up0sCjYSHhpREbu0It9mxAxgZrcHyMHW3Dc-7MknEygc0p5FcFeksAD-kbRQAB4mNuM_-a3W-j8NmPM0x5d19obwWgxnMDx5V1Sy4eqIqFZeVqYY864-vvXOx2MR9DpDupFWygUJY5ZiGp1OW7b3yycGq161gS_XFPjFHNni215deDFYvgK4MVeQXKXkjrXYKtbXQJFf2pE2vUZbnPVFmdtojkhSA9s_fbrls00klcSl0lSuaDHTjrFGiF1CI1NUo0DpQnqFOw-Ld7BFyu2w3IY0lvMT5GcTKH1Z8-qKPMzuK14xSV7LQzai7ZRlwX3yTQNaSBNe-JZ3JYmqG5d8bE_iv03XJY7eQCl60A8Z76S3raVPEdoVzO_GokWvw_0ukY6NGtghJHQaIUDQSFyzDVdcnNYmVul-SZ8J8ZcyHpcL7tAf9Na2Bvfo-abuuiv2qsKNYtF9G5-X_thzp9e351JN2ZWGPEj1ytwWqqJlLI0wwORzo3vC6xLJc9euQsacZY5dvVUsjQc_BqYlYajmL1uOg1xKsAarWDTQ6Y8YLwM18naDxpA8aWgC8TwRFlHirr_HEzf6WIpmktt--q4LERIPqzswKD4EAc1XMzncgVLvR96DbZpyjSM_qQfJl-24S-hA52cRMwViMJWyEV_Y9dsQto3Vr1M3pJUNPv2jkJZ83jD172sV4V9n-ia4s8Et-Cl6nSNP2g0MB4aU79BVmlDoucFjpnIweON5LOAtNr65AHI00x-q_mXQS4P92U4-CZcvRHs33gjL4EPGXsVNeENcVGXHwyR2L4jNDMq_1seVdFaWoQc_OjcQDjLIsy8ArOtHHgL7adb3XST0T7gaxprodbEHSkto7fBI_qBYsR6L1wpl830HaVjBztde-xWgcIVaai3QRIZ6nU13yn6QMmC3JJlcZH2CmpcIh4sLGFolDnWfvH4y4KVdugw7c9oLzD7kr8g25MBsnu9eSX84YP1aEbZ0spLjufDcDuNoA6cwGZQ0uyzWMtSjPxxDN-RtUbcNWSQ0zeTV1x1nPPit6a_ysqMDhY3glASMaWNtHnmyz_cDYNmaM1hYGyGEfFN94WPVldzMtyUCkYjG4hbosf7JPt8m4WwUEedY-0gGSUBM0tDrrsax4OaJwQuOCqRuLDml4zB_BXezqE7Iz2YDURQjJu_hDh9VAsz7PaJtcN6qegSOIKn_uoDVUKDkFhwar4IMlLYAPov4XvD3duaJYNLd0CPHvmRs_qoU250hkEfhE4OKByU73PTx8Hv8wDGjUOjxwvoWrRAjbIdrZK6FwaK2Z2nrDxxrqj9plsu_V-s0thjRgIUJOBMvNfkN84uc5_31Y0omEWTAdfhm9eFex45OGjnDrTcjfZm1hjFCwt8fSCi4f2udGJc_rTS-RujThCzkHDnT8l8CgDD4lBQBaFDC75ZghVZxNO2ZQ-CKoNZvmALR_Svr4Nzs0Kb8qrVd7rtttW2eymTkpZVQqcxlOdj_xa5aBMJ1tFIHkrqfyOXwREYDejcEM8ygAVAWwvH9bFZmMeSTxH8zceQCpFE31x1w-Y_wsT6h_Xfq_R]==]
-local l_00000={{166,11,21,72,184,45,87,255,86,113,107,86,20,48,181,209,74,219,233,184,4,204,68,32,24,131,70,131,96,5,222,22},{165,67,243,121,234,88,36,26,196,32,220,124,217,80,228,101,98,255,173,220,3,81,51,219,142,206,75,147,235,229,250,24},{8,114,192,149,73,155,82,22,152,70,117,228,48,32,149,115,43,166,146,183,34,60,66,41,17,146,138,63,38,180,155,91},{218,28,121,113,107,88,137,128,117,163,27,235,101,78,38,204,116,60,175,230,251,170,46,190,170,154,79,203,78,130,44,134},{142,52,206,79,163,100,4,13,93,118,240,65,75,5,12,169,186,149,179,85,189,52,10,100,15,92,231,236,210,116,241,201},{47,104,100,33,27,158,27,145,142,129,47,204,30,113,1,177,190,86,208,46,196,0,46,44,239,186,190,143,24,171,84,163},{201,236,234,64,175,90,54,172,160,237,39,136,13,88,250,157,214,130,209,22,127,50,5,159,101,204,19,138,144,2,179,114},{87,0,227,181,86,91,17,86,7,89,185,22,152,219,85,216,237,158,214,155,78,213,99,219,49,123,145,137,115,98,197,100},{123,94,248,211,171,170,88,225,46,33,16,206,148,44,208,254,53,120,151,144,135,200,81,118,172,26,239,71,58,106,185,25},{71,33,163,65,166,116,231,61,240,221,153,88,245,31,137,210,191,156,197,101,62,231,196,229,95,222,127,114,182,76,25,185},{102,27,254,221,163,111,79,126,54,160,138,146,10,163,223,232,127,27,44,153,243,119,172,78,229,220,127,31,22,43,92,227}}
-local OI__11O11_={}
-OI__11O11_.__index=OI__11O11_
-function OI__11O11_:_d64(s,ab)
-local lut={}
-for i=1,64 do lut[_o__OO(ab,i)]=i-1 end
-local out,n,i,o={},#s,1,0
-while i<=n do
-local c0=lut[_o__OO(s,i)] or 0
-local c1=lut[_o__OO(s,i+1)] or 0
-local c2=(i+2<=n) and lut[_o__OO(s,i+2)] or nil
-local c3=(i+3<=n) and lut[_o__OO(s,i+3)] or nil
-o=o+1;out[o]=Ool0ol01_(O0I0o1l0O1(c0,2)+O11_ol_Ol(c1,4),255)
-if c2 then o=o+1;out[o]=Ool0ol01_(O0I0o1l0O1(c1,4)+O11_ol_Ol(c2,2),255) end
-if c3 then o=o+1;out[o]=Ool0ol01_(O0I0o1l0O1(c2,6)+c3,255) end
-i=i+4
+
+local targetParent = nil
+local okHui, hui = pcall(function()
+	return (gethui and gethui()) or (get_hidden_gui and get_hidden_gui())
+end)
+if okHui and typeof(hui) == "Instance" then
+	destroyExisting(hui)
+	targetParent = hui
 end
-return out
+pcall(function() destroyExisting(CoreGui) end)
+local playerGui = player:WaitForChild("PlayerGui")
+destroyExisting(playerGui)
+
+if not targetParent then
+	local okCore = pcall(function()
+		local probe = Instance.new("Folder")
+		probe.Parent = CoreGui
+		probe:Destroy()
+	end)
+	targetParent = okCore and CoreGui or playerGui
 end
-function OI__11O11_:_leb(t,p)
-local r,sh=0,0
-while true do
-local b=t[p];p=p+1
-r=r+O0I0o1l0O1(Ool0ol01_(b,0x7F),sh)
-if Ool0ol01_(b,0x80)==0 then break end
-sh=sh+7
+
+-- Helper: Safe clipboard copy across executors (Delta, Arceus, Codex, etc.)
+local function copyToClipboard(text)
+	local fn = setclipboard or toclipboard or (Clipboard and Clipboard.set)
+	if typeof(fn) == "function" then
+		local ok = pcall(fn, text)
+		return ok
+	end
+	return false
 end
-return r,p
+
+-- Helper: Extract numeric ID from rbxassetid:// or url
+local function extractNumericId(animId)
+	if typeof(animId) ~= "string" then return "" end
+	return animId:match("%d+") or animId
 end
-function OI__11O11_:_u32(t,p)
-return t[p]+t[p+1]*256+t[p+2]*65536+t[p+3]*16777216
+
+-- Helper: Smooth tween utility
+local function tween(obj, info, props)
+	local t = TweenService:Create(obj, info, props)
+	t:Play()
+	return t
 end
-function OI__11O11_:_blk(kw,ctr,nw)
-local s={0x61707865,0x3320646E,0x79622D32,0x6B206574,kw[1],kw[2],kw[3],kw[4],kw[5],kw[6],kw[7],kw[8],ctr,nw[1],nw[2],nw[3]}
-local w={s[1],s[2],s[3],s[4],s[5],s[6],s[7],s[8],s[9],s[10],s[11],s[12],s[13],s[14],s[15],s[16]}
-local function qr(a,b,c,d)
-w[a]=Ool0ol01_(w[a]+w[b],0xFFFFFFFF);w[d]=l_lOo11_11(_I_0O_0O1O(w[d],w[a]),16)
-w[c]=Ool0ol01_(w[c]+w[d],0xFFFFFFFF);w[b]=l_lOo11_11(_I_0O_0O1O(w[b],w[c]),12)
-w[a]=Ool0ol01_(w[a]+w[b],0xFFFFFFFF);w[d]=l_lOo11_11(_I_0O_0O1O(w[d],w[a]),8)
-w[c]=Ool0ol01_(w[c]+w[d],0xFFFFFFFF);w[b]=l_lOo11_11(_I_0O_0O1O(w[b],w[c]),7)
-end
-for _=1,10 do
-qr(1,5,9,13);qr(2,6,10,14);qr(3,7,11,15);qr(4,8,12,16)
-qr(1,6,11,16);qr(2,7,12,13);qr(3,8,9,14);qr(4,5,10,15)
-end
-local ks={}
-for j=1,16 do
-local v=Ool0ol01_(w[j]+s[j],0xFFFFFFFF)
-local b0=(j-1)*4
-ks[b0+1]=Ool0ol01_(v,255)
-ks[b0+2]=Ool0ol01_(O11_ol_Ol(v,8),255)
-ks[b0+3]=Ool0ol01_(O11_ol_Ol(v,16),255)
-ks[b0+4]=Ool0ol01_(O11_ol_Ol(v,24),255)
-end
-return ks
-end
-local _0olO1_lo_=setmetatable({},OI__11O11_)
-local O0l_10={
-[9101]=function(m)
-local raw=m:_d64(_lo0l0,O1o11oO)
-local p=1
-m.olen,p=m:_leb(raw,p)
-m.clen,p=m:_leb(raw,p)
-m.chk,p=m:_leb(raw,p)
-m.isb={};for i=0,255 do m.isb[i]=raw[p+i] end;p=p+256
-m.ipb={};for i=0,15 do m.ipb[i]=raw[p+i] end;p=p+16
-m.nc={};for i=1,12 do m.nc[i]=raw[p+i-1] end;p=p+12
-m.ct={};for i=1,m.clen do m.ct[i]=raw[p+i-1] end
-return 6771
-end,
-[6771]=function(m)
-local seed={}
-for i=1,32 do
-local acc=0
-for s=1,#l_00000 do acc=_I_0O_0O1O(acc,l_00000[s][i]) end
-seed[i]=acc
-end
-local kw={};for i=1,8 do kw[i]=m:_u32(seed,(i-1)*4+1) end
-local nw={m:_u32(m.nc,1),m:_u32(m.nc,5),m:_u32(m.nc,9)}
-for r=0,255 do
-local sw=nw[(r%3)+1]
-for j=1,8 do
-local prev=kw[((j-2)%8)+1]
-local mx=OO0oOI0(Ool0ol01_(_I_0O_0O1O(_I_0O_0O1O(_I_0O_0O1O(kw[j],prev),sw),OO0oOI0(r+1,0x9E3779B1)),0xFFFFFFFF),0x01000193)
-kw[j]=Ool0ol01_(l_lOo11_11(mx,((r+(j-1)*5)%29)+1)+prev,0xFFFFFFFF)
-end
-end
-m.kw,m.nw=kw,nw
-return 3040
-end,
-[3040]=function(m)
-local ct,n,ctr,out=m.ct,m.clen,1,{}
-for base=1,n,64 do
-local ks=m:_blk(m.kw,ctr,m.nw)
-ctr=Ool0ol01_(ctr+1,0xFFFFFFFF)
-local lim=base+63;if lim>n then lim=n end
-for i=base,lim do out[i]=_I_0O_0O1O(ct[i],ks[i-base+1]) end
-end
-m.spn=out
-return 1292
-end,
-[1292]=function(m)
-local d,n,isb,ipb=m.spn,m.clen,m.isb,m.ipb
-local full=math.floor(n/16)*16
-local out={}
-for base=0,full-1,16 do
-for j=0,15 do out[base+ipb[j]+1]=isb[d[base+j+1]] end
-end
-for i=full+1,n do out[i]=isb[d[i]] end
-m.comp=out
-return 7325
-end,
-[7325]=function(m)
-local h,d=0x811C9DC5,m.comp
-for i=1,m.clen do h=OO0oOI0(_I_0O_0O1O(h,d[i]),0x01000193) end
-if h~=m.chk then warn("[AssetIdExtractor] Integrity mismatch") return 5062 end
-return 1134
-end,
-[1134]=function(m)
-local comp,n,olen=m.comp,m.clen,m.olen
-local hasBuf=type(buffer)=="table" and type(buffer.create)=="function" and type(buffer.writeu8)=="function" and type(buffer.readu8)=="function" and type(buffer.copy)=="function" and type(buffer.readstring)=="function"
-local src
-if hasBuf then
-local buf=buffer.create(olen)
-local i,o=1,0
-while i<=n do
-local tok=comp[i];i=i+1
-local ll=O11_ol_Ol(tok,4)
-if ll==15 then while true do local b=comp[i];i=i+1;ll=ll+b;if b~=255 then break end end end
-for k=0,ll-1 do buffer.writeu8(buf,o+k,comp[i+k]) end
-i=i+ll;o=o+ll
-if i>n then break end
-local off=comp[i]+comp[i+1]*256;i=i+2
-local ml=Ool0ol01_(tok,15)+4
-if Ool0ol01_(tok,15)==15 then while true do local b=comp[i];i=i+1;ml=ml+b;if b~=255 then break end end end
-if off>=ml then
-buffer.copy(buf,o,buf,o-off,ml)
-o=o+ml
-else
-for k=0,ml-1 do buffer.writeu8(buf,o+k,buffer.readu8(buf,o-off+k)) end
-o=o+ml
-end
-end
-src=buffer.readstring(buf,0,olen)
-else
-local out,i,o={},1,0
-while i<=n do
-local tok=comp[i];i=i+1
-local ll=O11_ol_Ol(tok,4)
-if ll==15 then while true do local b=comp[i];i=i+1;ll=ll+b;if b~=255 then break end end end
-for k=1,ll do o=o+1;out[o]=comp[i+k-1] end
-i=i+ll
-if i>n then break end
-local off=comp[i]+comp[i+1]*256;i=i+2
-local ml=Ool0ol01_(tok,15)+4
-if Ool0ol01_(tok,15)==15 then while true do local b=comp[i];i=i+1;ml=ml+b;if b~=255 then break end end end
-for k=1,ml do o=o+1;out[o]=out[o-off] end
-end
-local parts={}
-for p=1,o,2048 do
-local q=p+2047;if q>o then q=o end
-local tmp={}
-for k=p,q do tmp[k-p+1]=O_O0oOo_(out[k]) end
-parts[#parts+1]=l_10Oo_(tmp)
-end
-src=l_10Oo_(parts)
-end
-local ld=(type(loadstring)=="function" and loadstring) or (type(load)=="function" and load)
-if not ld then
-warn("[AssetIdExtractor] Executor missing loadstring/load")
-else
-local fn,err=ld(src)
-if type(fn)~="function" then
-warn("[AssetIdExtractor] Compile error:",err)
-else
-local ok,rerr=pcall(fn)
-if not ok then warn("[AssetIdExtractor] Runtime error:",rerr) end
-end
-end
-return 5062
-end
+
+local TWEEN_FAST = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TWEEN_SMOOTH = TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local TWEEN_DRAG = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+-- Theme palette (Compact Obsidian Glass)
+local THEME = {
+	Bg = Color3.fromRGB(16, 17, 22),
+	Header = Color3.fromRGB(22, 24, 31),
+	Surface = Color3.fromRGB(27, 30, 38),
+	SurfaceHover = Color3.fromRGB(36, 40, 52),
+	Stroke = Color3.fromRGB(52, 58, 74),
+	Accent = Color3.fromRGB(0, 230, 145),
+	AccentDim = Color3.fromRGB(18, 56, 44),
+	Warn = Color3.fromRGB(255, 190, 75),
+	Danger = Color3.fromRGB(240, 82, 96),
+	Text = Color3.fromRGB(240, 243, 248),
+	SubText = Color3.fromRGB(145, 152, 170),
 }
-local O_Il0I0_O1=9101
-while O_Il0I0_O1~=5062 do
-local f=O0l_10[O_Il0I0_O1]
-if not f then break end
-O_Il0I0_O1=f(_0olO1_lo_)
+
+-- Compact dimensions
+local WIN_WIDTH = 236
+local HEADER_HEIGHT = 28
+local BODY_HEIGHT = 96
+local HISTORY_EXTRA = 94
+
+-- State
+local connections = {}
+local animConnection = nil
+local isMinimized = false
+local isHistoryOpen = false
+local isLocked = false
+local smartFilter = true
+local currentFullId = ""
+local currentNumId = ""
+local historyList = {}
+local MAX_HISTORY = 12
+
+local IGNORED_ANIMATE_FOLDERS = {
+	idle = true,
+	walk = true,
+	run = true,
+	jump = true,
+	fall = true,
+	climb = true,
+	swim = true,
+	swimidle = true,
+	sit = true,
+	toolnone = true,
+}
+
+local function trackConn(conn)
+	table.insert(connections, conn)
+	return conn
 end
-end)()
+
+local function isDefaultLocomotion(track)
+	if not track or not track.Animation then return false end
+	local anim = track.Animation
+	local parent = anim.Parent
+	if parent and IGNORED_ANIMATE_FOLDERS[string.lower(parent.Name)] then
+		local grandParent = parent.Parent
+		if grandParent and grandParent.Name == "Animate" then
+			return true
+		end
+	end
+	return false
+end
+
+-- Build ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = GUI_NAME
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = targetParent
+
+-- Main compact container
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.new(0, WIN_WIDTH, 0, HEADER_HEIGHT + BODY_HEIGHT)
+frame.Position = UDim2.new(0.5, -math.floor(WIN_WIDTH / 2), 0.14, 0)
+frame.BackgroundColor3 = THEME.Bg
+frame.BackgroundTransparency = 0.06
+frame.BorderSizePixel = 0
+frame.ClipsDescendants = true
+frame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 10)
+mainCorner.Parent = frame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = THEME.Stroke
+mainStroke.Thickness = 1
+mainStroke.Transparency = 0.35
+mainStroke.Parent = frame
+
+-- Subtle scale for open/close pop animation
+local uiScale = Instance.new("UIScale")
+uiScale.Scale = 0.92
+uiScale.Parent = frame
+
+-- Header (Drag handle)
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
+header.BackgroundColor3 = THEME.Header
+header.BorderSizePixel = 0
+header.Active = true
+header.Parent = frame
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 10)
+headerCorner.Parent = header
+
+-- Square off bottom corners of header when expanded
+local headerFix = Instance.new("Frame")
+headerFix.Size = UDim2.new(1, 0, 0, 8)
+headerFix.Position = UDim2.new(0, 0, 1, -8)
+headerFix.BackgroundColor3 = THEME.Header
+headerFix.BorderSizePixel = 0
+headerFix.Parent = header
+
+local statusDot = Instance.new("Frame")
+statusDot.Size = UDim2.new(0, 7, 0, 7)
+statusDot.Position = UDim2.new(0, 10, 0.5, -3)
+statusDot.BackgroundColor3 = THEME.Accent
+statusDot.BorderSizePixel = 0
+statusDot.Parent = header
+
+local dotCorner = Instance.new("UICorner")
+dotCorner.CornerRadius = UDim.new(1, 0)
+dotCorner.Parent = statusDot
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -66, 1, 0)
+title.Position = UDim2.new(0, 23, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "Emote ID Finder"
+title.TextColor3 = THEME.Text
+title.TextSize = 12
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = header
+
+local function makeHeaderBtn(text, offsetX, hoverColor)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 20, 0, 20)
+	btn.Position = UDim2.new(1, offsetX, 0.5, -10)
+	btn.BackgroundColor3 = THEME.Surface
+	btn.BackgroundTransparency = 0.35
+	btn.Text = text
+	btn.TextColor3 = THEME.SubText
+	btn.TextSize = 13
+	btn.Font = Enum.Font.GothamBold
+	btn.AutoButtonColor = false
+	btn.Parent = header
+
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 6)
+	c.Parent = btn
+
+	trackConn(btn.MouseEnter:Connect(function()
+		tween(btn, TWEEN_FAST, { BackgroundColor3 = hoverColor or THEME.SurfaceHover, BackgroundTransparency = 0.1, TextColor3 = THEME.Text })
+	end))
+	trackConn(btn.MouseLeave:Connect(function()
+		tween(btn, TWEEN_FAST, { BackgroundColor3 = THEME.Surface, BackgroundTransparency = 0.35, TextColor3 = THEME.SubText })
+	end))
+	return btn
+end
+
+local minBtn = makeHeaderBtn("-", -46, THEME.SurfaceHover)
+local closeBtn = makeHeaderBtn("x", -23, THEME.Danger)
+
+-- Body Container
+local body = Instance.new("Frame")
+body.Name = "Body"
+body.Size = UDim2.new(1, 0, 1, -HEADER_HEIGHT)
+body.Position = UDim2.new(0, 0, 0, HEADER_HEIGHT)
+body.BackgroundTransparency = 1
+body.Parent = frame
+
+-- Subtle info label (shows animation name + numeric ID)
+local infoLabel = Instance.new("TextLabel")
+infoLabel.Size = UDim2.new(1, -16, 0, 14)
+infoLabel.Position = UDim2.new(0, 8, 0, 5)
+infoLabel.BackgroundTransparency = 1
+infoLabel.Text = "Waiting for emote..."
+infoLabel.TextColor3 = THEME.SubText
+infoLabel.TextSize = 10
+infoLabel.Font = Enum.Font.GothamMedium
+infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+infoLabel.TextTruncate = Enum.TextTruncate.AtEnd
+infoLabel.Parent = body
+
+-- Compact ID TextBox
+local box = Instance.new("TextBox")
+box.Size = UDim2.new(1, -16, 0, 30)
+box.Position = UDim2.new(0, 8, 0, 22)
+box.BackgroundColor3 = THEME.Surface
+box.TextColor3 = THEME.Accent
+box.PlaceholderText = "Play an emote..."
+box.PlaceholderColor3 = THEME.SubText
+box.TextSize = 12
+box.Font = Enum.Font.Code
+box.Text = ""
+box.ClearTextOnFocus = false
+box.TextEditable = false
+box.TextTruncate = Enum.TextTruncate.AtEnd
+box.Parent = body
+
+local boxCorner = Instance.new("UICorner")
+boxCorner.CornerRadius = UDim.new(0, 7)
+boxCorner.Parent = box
+
+local boxStroke = Instance.new("UIStroke")
+boxStroke.Color = THEME.Stroke
+boxStroke.Thickness = 1
+boxStroke.Transparency = 0.55
+boxStroke.Parent = box
+
+-- Action Bar (Copy ID | Smart | Live/Lock | Log)
+local actionBar = Instance.new("Frame")
+actionBar.Size = UDim2.new(1, -16, 0, 26)
+actionBar.Position = UDim2.new(0, 8, 0, 60)
+actionBar.BackgroundTransparency = 1
+actionBar.Parent = body
+
+local actionLayout = Instance.new("UIListLayout")
+actionLayout.FillDirection = Enum.FillDirection.Horizontal
+actionLayout.Padding = UDim.new(0, 5)
+actionLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+actionLayout.Parent = actionBar
+
+local function makePillBtn(text, widthScale, widthOffset, primary)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(widthScale, widthOffset, 1, 0)
+	btn.BackgroundColor3 = primary and THEME.AccentDim or THEME.Surface
+	btn.Text = text
+	btn.TextColor3 = primary and THEME.Accent or THEME.Text
+	btn.TextSize = 11
+	btn.Font = Enum.Font.GothamSemibold
+	btn.AutoButtonColor = false
+	btn.Parent = actionBar
+
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 6)
+	c.Parent = btn
+
+	local s = Instance.new("UIStroke")
+	s.Color = primary and THEME.Accent or THEME.Stroke
+	s.Thickness = 1
+	s.Transparency = primary and 0.55 or 0.65
+	s.Parent = btn
+
+	return btn, s
+end
+
+local copyBtn, copyStroke = makePillBtn("Copy ID", 0.34, -3, true)
+local filterBtn, filterStroke = makePillBtn("Smart", 0.23, -3, false)
+local lockBtn, lockStroke = makePillBtn("Live", 0.20, -3, false)
+local histBtn, histStroke = makePillBtn("Log", 0.23, -6, false)
+
+-- History Drawer (hidden until Log is clicked)
+local historyFrame = Instance.new("ScrollingFrame")
+historyFrame.Name = "HistoryFrame"
+historyFrame.Size = UDim2.new(1, -16, 0, HISTORY_EXTRA - 10)
+historyFrame.Position = UDim2.new(0, 8, 0, BODY_HEIGHT + 2)
+historyFrame.BackgroundColor3 = THEME.Surface
+historyFrame.BackgroundTransparency = 0.25
+historyFrame.BorderSizePixel = 0
+historyFrame.ScrollBarThickness = 3
+historyFrame.ScrollBarImageColor3 = THEME.Accent
+historyFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+historyFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+historyFrame.Visible = false
+historyFrame.Parent = body
+
+local histCorner = Instance.new("UICorner")
+histCorner.CornerRadius = UDim.new(0, 7)
+histCorner.Parent = historyFrame
+
+local histPad = Instance.new("UIPadding")
+histPad.PaddingTop = UDim.new(0, 4)
+histPad.PaddingBottom = UDim.new(0, 4)
+histPad.PaddingLeft = UDim.new(0, 4)
+histPad.PaddingRight = UDim.new(0, 4)
+histPad.Parent = historyFrame
+
+local histLayout = Instance.new("UIListLayout")
+histLayout.Padding = UDim.new(0, 3)
+histLayout.SortOrder = Enum.SortOrder.LayoutOrder
+histLayout.Parent = historyFrame
+
+-- Window sizing helper
+local function updateWindowSize()
+	local targetHeight = HEADER_HEIGHT
+	if not isMinimized then
+		targetHeight = HEADER_HEIGHT + BODY_HEIGHT + (isHistoryOpen and HISTORY_EXTRA or 0)
+	end
+	headerFix.Visible = not isMinimized
+	historyFrame.Visible = (not isMinimized) and isHistoryOpen
+	tween(frame, TWEEN_SMOOTH, { Size = UDim2.new(0, WIN_WIDTH, 0, targetHeight) })
+end
+
+-- Button visual flash helper
+local function flashButton(btn, tempText, origText, tempColor, origColor)
+	btn.Text = tempText
+	tween(btn, TWEEN_FAST, { TextColor3 = tempColor })
+	task.delay(0.9, function()
+		if btn and btn.Parent then
+			btn.Text = origText
+			tween(btn, TWEEN_FAST, { TextColor3 = origColor })
+		end
+	end)
+end
+
+-- Pulse status dot on new detection
+local function pulseStatus()
+	statusDot.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	tween(statusDot, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		BackgroundColor3 = isLocked and THEME.Warn or THEME.Accent,
+	})
+end
+
+-- Rebuild history list rows
+local function refreshHistoryUI()
+	for _, child in ipairs(historyFrame:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	for i, entry in ipairs(historyList) do
+		local row = Instance.new("TextButton")
+		row.Size = UDim2.new(1, 0, 0, 22)
+		row.LayoutOrder = i
+		row.BackgroundColor3 = THEME.Header
+		row.BackgroundTransparency = 0.2
+		row.Text = string.format("  %s  (%s)", entry.numId, entry.name)
+		row.TextColor3 = THEME.Text
+		row.TextSize = 11
+		row.Font = Enum.Font.Code
+		row.TextXAlignment = Enum.TextXAlignment.Left
+		row.TextTruncate = Enum.TextTruncate.AtEnd
+		row.AutoButtonColor = false
+		row.Parent = historyFrame
+
+		local rc = Instance.new("UICorner")
+		rc.CornerRadius = UDim.new(0, 5)
+		rc.Parent = row
+
+		row.MouseButton1Click:Connect(function()
+			currentFullId = entry.fullId
+			currentNumId = entry.numId
+			box.Text = entry.fullId
+			infoLabel.Text = "Selected: " .. entry.name
+			local copied = copyToClipboard(entry.numId)
+			local orig = row.Text
+			row.Text = copied and ("  Copied " .. entry.numId) or ("  Selected " .. entry.numId)
+			tween(row, TWEEN_FAST, { TextColor3 = THEME.Accent })
+			task.delay(0.8, function()
+				if row and row.Parent then
+					row.Text = orig
+					tween(row, TWEEN_FAST, { TextColor3 = THEME.Text })
+				end
+			end)
+		end)
+	end
+
+	histBtn.Text = #historyList > 0 and ("Log(" .. #historyList .. ")") or "Log"
+end
+
+-- Record a captured animation
+local function recordAnimation(track)
+	if isLocked then return end
+	if not track or not track.Animation then return end
+	if smartFilter and isDefaultLocomotion(track) then return end
+
+	local fullId = track.Animation.AnimationId
+	if not fullId or fullId == "" then return end
+
+	local numId = extractNumericId(fullId)
+	local animName = (track.Animation.Name ~= "" and track.Animation.Name) or track.Name or "Emote"
+
+	currentFullId = fullId
+	currentNumId = numId
+	box.Text = fullId
+	infoLabel.Text = animName .. "  |  ID: " .. numId
+	pulseStatus()
+
+	-- Avoid duplicating the top entry consecutively
+	if not historyList[1] or historyList[1].numId ~= numId then
+		table.insert(historyList, 1, {
+			fullId = fullId,
+			numId = numId,
+			name = animName,
+		})
+		if #historyList > MAX_HISTORY then
+			table.remove(historyList)
+		end
+		refreshHistoryUI()
+	end
+
+	print("[Delta ID Found]:", fullId, "(" .. animName .. ")")
+end
+
+-- Button actions
+trackConn(copyBtn.MouseButton1Click:Connect(function()
+	if currentNumId == "" then
+		flashButton(copyBtn, "None", "Copy ID", THEME.SubText, THEME.Accent)
+		return
+	end
+	if copyToClipboard(currentNumId) then
+		flashButton(copyBtn, "Copied!", "Copy ID", Color3.fromRGB(255, 255, 255), THEME.Accent)
+	else
+		box:CaptureFocus()
+		flashButton(copyBtn, "Select", "Copy ID", THEME.Warn, THEME.Accent)
+	end
+end))
+
+trackConn(filterBtn.MouseButton1Click:Connect(function()
+	smartFilter = not smartFilter
+	filterBtn.Text = smartFilter and "Smart" or "All"
+	tween(filterBtn, TWEEN_FAST, {
+		TextColor3 = smartFilter and THEME.Accent or THEME.Text,
+	})
+	filterStroke.Color = smartFilter and THEME.Accent or THEME.Stroke
+	infoLabel.Text = smartFilter and "Filter: Emotes & Actions only" or "Filter: Capturing all animations"
+end))
+filterBtn.TextColor3 = THEME.Accent
+filterStroke.Color = THEME.Accent
+
+trackConn(lockBtn.MouseButton1Click:Connect(function()
+	isLocked = not isLocked
+	lockBtn.Text = isLocked and "Lock" or "Live"
+	tween(lockBtn, TWEEN_FAST, {
+		TextColor3 = isLocked and THEME.Warn or THEME.Text,
+	})
+	lockStroke.Color = isLocked and THEME.Warn or THEME.Stroke
+	tween(statusDot, TWEEN_FAST, {
+		BackgroundColor3 = isLocked and THEME.Warn or THEME.Accent,
+	})
+end))
+
+trackConn(histBtn.MouseButton1Click:Connect(function()
+	isHistoryOpen = not isHistoryOpen
+	histStroke.Color = isHistoryOpen and THEME.Accent or THEME.Stroke
+	updateWindowSize()
+end))
+
+trackConn(minBtn.MouseButton1Click:Connect(function()
+	isMinimized = not isMinimized
+	minBtn.Text = isMinimized and "+" or "-"
+	updateWindowSize()
+end))
+
+-- Smooth Dragging (PC Mouse + Mobile Touch, viewport clamped)
+local dragging = false
+local dragInput = nil
+local dragStart = nil
+local startPos = nil
+
+local function clampPosition(x, y)
+	local cam = workspace.CurrentCamera
+	if not cam then return x, y end
+	local vp = cam.ViewportSize
+	local w = frame.AbsoluteSize.X
+	local h = frame.AbsoluteSize.Y
+	local clampedX = math.clamp(x, 6, math.max(6, vp.X - w - 6))
+	local clampedY = math.clamp(y, 6, math.max(6, vp.Y - h - 6))
+	return clampedX, clampedY
+end
+
+trackConn(header.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = Vector2.new(frame.AbsolutePosition.X, frame.AbsolutePosition.Y)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+				if dragInput == input then
+					dragInput = nil
+				end
+			end
+		end)
+	end
+end))
+
+trackConn(header.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end))
+
+trackConn(UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+		local delta = input.Position - dragStart
+		local nx, ny = clampPosition(startPos.X + delta.X, startPos.Y + delta.Y)
+		tween(frame, TWEEN_DRAG, { Position = UDim2.fromOffset(nx, ny) })
+	end
+end))
+
+-- Monitor character Animator cleanly (no duplicate connections)
+local function disconnectAnim()
+	if animConnection then
+		animConnection:Disconnect()
+		animConnection = nil
+	end
+end
+
+local function monitor(char)
+	disconnectAnim()
+	char = char or player.Character
+	if not char then return end
+
+	local hum = char:WaitForChild("Humanoid", 10)
+	if not hum then return end
+	local animator = hum:WaitForChild("Animator", 10)
+	if not animator then return end
+
+	animConnection = animator.AnimationPlayed:Connect(recordAnimation)
+end
+
+trackConn(player.CharacterAdded:Connect(function(char)
+	monitor(char)
+end))
+
+-- Close & full cleanup
+trackConn(closeBtn.MouseButton1Click:Connect(function()
+	disconnectAnim()
+	for _, conn in ipairs(connections) do
+		if conn and conn.Connected then
+			conn:Disconnect()
+		end
+	end
+	table.clear(connections)
+
+	local t = tween(uiScale, TWEEN_FAST, { Scale = 0.85 })
+	tween(frame, TWEEN_FAST, { BackgroundTransparency = 1 })
+	t.Completed:Wait()
+	if screenGui and screenGui.Parent then
+		screenGui:Destroy()
+	end
+end))
+
+-- Smooth entrance animation
+tween(uiScale, TWEEN_SMOOTH, { Scale = 1 })
+
+-- Start monitoring immediately
+task.spawn(monitor, player.Character)
