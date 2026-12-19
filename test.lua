@@ -1492,33 +1492,55 @@ local function stopDefaultTracks(c)
     local hum = c and c:FindFirstChildOfClass("Humanoid")
     if not hum then return end
     local animator = hum:FindFirstChildOfClass("Animator")
-    if animator then
-        local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
-        if ok and tracks then
-            for _, t in ipairs(tracks) do
-                if not IsCocoBeaconTrack[t] and not ProtectedWeldTracks[t] then
-                    pcall(function() t:Stop(0) end)
-                end
+    if not animator then return end
+    local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
+    if not (ok and tracks) then return end
+    for _, t in ipairs(tracks) do
+        if not IsCocoBeaconTrack[t] and not ProtectedWeldTracks[t] then
+            local prio = t.Priority
+            -- Only stop default core/idle/movement tracks; preserve active Action/Emote/Pack tracks
+            if prio == Enum.AnimationPriority.Core
+                or prio == Enum.AnimationPriority.Idle
+                or prio == Enum.AnimationPriority.Movement then
+                pcall(function() t:Stop(0.08) end)
             end
         end
     end
 end
 
 local function killAnimate(c)
-    if not c then return end
+    if not c or not c.Parent then return end
     local animate = c:FindFirstChild("Animate")
-    if animate and not animate.Disabled then
-        animate.Disabled = true
-        AnimateWasDisabled = true
+    if animate then
+        local okD, isDis = pcall(function() return animate.Disabled end)
+        if okD and not isDis then
+            pcall(function() animate.Disabled = true end)
+            AnimateWasDisabled = true
+        end
     end
     stopDefaultTracks(c)
 end
 
 local function restoreAnimate(c)
-    if not AnimateWasDisabled then return end
-    if c then
-        local animate = c:FindFirstChild("Animate")
-        if animate then animate.Disabled = false end
+    local char = c or (LP and LP.Character)
+    if char and char.Parent then
+        local animate = char:FindFirstChild("Animate")
+        if animate then
+            local okD, isDis = pcall(function() return animate.Disabled end)
+            if okD and (isDis or AnimateWasDisabled) then
+                pcall(function() animate.Disabled = false end)
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then
+                    task.defer(function()
+                        pcall(function()
+                            if hum and hum.Parent and hum.Health > 0 then
+                                hum:ChangeState(Enum.HumanoidStateType.Running)
+                            end
+                        end)
+                    end)
+                end
+            end
+        end
     end
     AnimateWasDisabled = false
 end
@@ -1781,8 +1803,8 @@ do
         end
         local nowHeal = os.clock()
         local inVoidWindowFast = (tick() - LastVoidActionEnd < 6.0)
-        local needHeal = (nowHeal - lastSelfHealTick >= (inVoidWindowFast and 0.25 or 0.55))
-        local needSafeSample = inVoidWindowFast or (nowHeal - lastSafeSampleTick >= 0.50)
+        local needHeal = (nowHeal - lastSelfHealTick >= (inVoidWindowFast and 0.25 or 1.20))
+        local needSafeSample = inVoidWindowFast or (nowHeal - lastSafeSampleTick >= 1.20)
         if not needHeal and not needSafeSample then return end
         local ownerCmdBusy = OwnerAdminState and (OwnerAdminState.formationMode or OwnerAdminState.isFrozenByOwner or OwnerAdminState.adminJailActive or OwnerAdminState.adminOrbitActive or (OwnerAdminState.adminResetPending and tick() < OwnerAdminState.adminResetPending))
         local isActivelyLocked = FlingActive or CurrentWeld ~= nil or WeldSeekingTarget or (AnimCopySys and AnimCopySys.active) or (moveState and (moveState.fly or moveState.flyLanding or (moveState.Vanish and moveState.Vanish.selfActive))) or _G.CocaBangActive or _G.CocaCopierActive or ownerCmdBusy or (_G.CocaSkyDestroyer and (_G.CocaSkyDestroyer.isAnyActive() or _G.CocaSkyDestroyer.is_reanimated())) or (_G._AngoorZenApi and type(_G._AngoorZenApi.is_reanimated) == "function" and _G._AngoorZenApi.is_reanimated())
@@ -4398,19 +4420,10 @@ do
         local interval = activeNeed and 0.55 or 5.50
         if now - lastScanTick < interval then return end
         lastScanTick = now
-        if not activeNeed and not selectedPlayer and not (UI and UI.open) then return end
-        if activeNeed then
-            -- When actively welding/copying, scan ONLY the locked target for zero server-loop lag!
-            local activeT = (WeldIntent and WeldIntent.target) or (AnimCopySys and AnimCopySys.target) or selectedPlayer
-            if activeT and activeT ~= LP and activeT.Parent == Players then
-                pcall(function() getBestTargetCFrame(activeT, true) end)
-            end
-        else
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LP then
-                    pcall(function() getBestTargetCFrame(p, true) end)
-                end
-            end
+        local activeT = (WeldIntent and WeldIntent.target) or (AnimCopySys and AnimCopySys.target) or selectedPlayer
+        if not activeNeed and not activeT then return end
+        if activeT and activeT ~= LP and activeT.Parent == Players then
+            pcall(function() getBestTargetCFrame(activeT, true) end)
         end
     end)
 end
@@ -13128,7 +13141,7 @@ do
     local lastFpsTick = os.clock()
     local fpsFrames = 0
     local fpsConn1
-    fpsConn1 = RunService.RenderStepped:Connect(function()
+    fpsConn1 = RunService.Heartbeat:Connect(function()
         if _G.__COCO_SESSION_ID ~= _COCO_SESSION_ID then
             if fpsConn1 then pcall(function() fpsConn1:Disconnect() end) end
             return
@@ -15882,7 +15895,7 @@ end
 local function ensureOverheadTagAnimator()
     if overheadTagAnimConn then return end
     local lastTagAnimTick = 0
-    overheadTagAnimConn = RunService.RenderStepped:Connect(function()
+    overheadTagAnimConn = RunService.Heartbeat:Connect(function()
         if _G.__COCO_SESSION_ID ~= _COCO_SESSION_ID then
             stopOverheadTagAnimatorIfEmpty()
             return
@@ -15892,7 +15905,7 @@ local function ensureOverheadTagAnimator()
             return
         end
         local t = os.clock()
-        if t - lastTagAnimTick < 0.083 then return end
+        if t - lastTagAnimTick < 0.14 then return end
         lastTagAnimTick = t
         local animMode = OwnerAdminState.customTagAnimKey or "full"
         local isRainbowCol = (OwnerAdminState.customTagColorKey == "rainbow")
@@ -16679,11 +16692,7 @@ do
         task.spawn(function()
             local resolved = directUrl
             -- Give direct Image ID a brief moment to preload/stream
-            local cp = nil
-            pcall(function() cp = game:GetService("ContentProvider") end)
-            if cp then
-                pcall(function() cp:PreloadAsync({ directUrl }) end)
-            end
+            -- Async stream without blocking ContentProvider:PreloadAsync
             task.wait(0.35)
             local loadedDirect = false
             pcall(function() loadedDirect = (imgLbl and imgLbl.Parent and imgLbl.IsLoaded == true) end)
@@ -17492,806 +17501,30 @@ updateOverheadNameTags = function()
     stopOverheadTagAnimatorIfEmpty()
 end
 
--- ═══════════════ LYRA PRESENCE BACKEND V1 (mutual script-user tags) ═══════════════
--- PANEL COMPATIBILITY PATCH 1: panel-origin heartbeat, schema normalization, ms/s moderation, sequential announcements, session-safe cleanup.
--- A runs this script -> heartbeats its server (JobId). B runs it in the SAME server ->
--- B sees A's tag (with A's configured role), A sees B's. Tag DESIGN untouched; only the
--- WHO-GETS-A-TAG logic now comes from the backend instead of the beacon dance.
+-- Local presence & overhead tag lifecycle (zero external network/Cloudflare polling)
 do
-    local CPB = {
-        Enabled = true,
-        -- The panel reads this origin. Keep it first; retry it on every beat instead of sticking to a fallback.
-        URLS = {
-            "https://rh-open.rhplay-presence.workers.dev",
-            "https://coco-hub.rhplay-wl.workers.dev",
-            "https://rh-open2.rhplay-fun4.workers.dev",
-            "https://rh-open-bkp.rhplay-chat.workers.dev",
-        },
-        Every = 90,            -- CP-HUB: seconds between beats (user order: ban/WL sync fast, 90s)
-        Grace = 200,           -- missed-beat grace before a peer tag drops (> 2 beat cycles)
-        BeaconFallback = true, -- if backend unreachable >270s, old beacon detection resumes
-        Active = 1,
-    }
-    local HS = game:GetService("HttpService")
     local cpSession = _COCO_SESSION_ID
-    local function enc(x)
-        local value = tostring(x or "")
-        local ok, encoded = pcall(function() return HS:UrlEncode(value) end)
-        if ok and type(encoded) == "string" then return encoded end
-        return (value:gsub("([^A-Za-z0-9_.~-])", function(c) return string.format("%%%02X", string.byte(c)) end))
-    end
-    local function cpHttpGet(url)
-        local ok, body = pcall(function() return game:HttpGet(url, false) end)
-        if ok and type(body) == "string" and body ~= "" then return body end
-        ok, body = pcall(function() return game:HttpGet(url) end)
-        if ok and type(body) == "string" and body ~= "" then return body end
-        local req = nil
-        pcall(function()
-            if type(request) == "function" then req = request
-            elseif type(http_request) == "function" then req = http_request
-            elseif type(syn) == "table" and type(syn.request) == "function" then req = syn.request
-            elseif type(http) == "table" and type(http.request) == "function" then req = http.request
-            elseif type(fluxus) == "table" and type(fluxus.request) == "function" then req = fluxus.request end
-        end)
-        if type(req) == "function" then
-            local okR, response = pcall(req, { Url = url, Method = "GET", Headers = { ["Accept"] = "application/json" } })
-            if okR and type(response) == "table" and response.Success ~= false then
-                local status = tonumber(response.StatusCode) or 200
-                if status < 400 and type(response.Body) == "string" then return response.Body end
-            end
-        end
-        return nil
-    end
-    local function cpDecode(body)
-        if type(body) ~= "string" or #body < 2 then return nil end
-        local ok, data = pcall(function() return HS:JSONDecode(body) end)
-        return ok and type(data) == "table" and data or nil
-    end
-    local function cpLookup(map, key)
-        if type(map) ~= "table" then return nil end
-        return map[tostring(key)] or map[key]
-    end
-    local function cpTimeSeconds(value)
-        local n = tonumber(value)
-        if not n or n <= 0 then return nil end
-        if n >= 100000000000 then n = n / 1000 end
-        return math.floor(n)
-    end
-    local function cpTitle(raw)
-        if type(raw) ~= "table" or type(raw.text) ~= "string" or raw.text == "" then return nil end
-        local color = tostring(raw.color or "#f43f5e")
-        if not color:match("^#%x%x%x%x%x%x$") then color = "#f43f5e" end
-        return {
-            text = raw.text,
-            color = color,
-            weight = math.clamp(tonumber(raw.weight) or 800, 100, 900),
-            stroke = math.clamp(tonumber(raw.stroke) or 0, 0, 3),
-            ts = raw.ts,
-        }
-    end
-    local function cpMod(raw)
-        if type(raw) ~= "table" then return nil end
-        local kind = tostring(raw.t or raw.type or ""):lower()
-        if kind ~= "ban" and kind ~= "timeout" then return nil end
-        local expiry = cpTimeSeconds(raw["until"] or raw.expiresAt or raw.expiry or raw.expires or raw.endAt)
-        if kind == "timeout" and expiry and expiry <= os.time() then return nil end
-        return { t = kind, reason = tostring(raw.reason or "Unspecified"), by = tostring(raw.by or "Admin"), ["until"] = expiry, ts = raw.ts }
-    end
-    local function cpAnnouncements(data)
-        if type(data) ~= "table" then return nil end
-        local raw = data.ann or data.announcements or data.announcement
-        if type(raw) == "table" then
-            if type(raw.list) == "table" then raw = raw.list
-            elseif type(raw.active) == "table" then raw = raw.active end
-        end
-        if type(raw) ~= "table" then return nil end
-        local out = {}
-        local function add(a)
-            if type(a) ~= "table" then return end
-            local id = tostring(a.id or "")
-            local message = tostring(a.text or a.message or "")
-            if id ~= "" and message ~= "" then
-                out[#out + 1] = { id = id, text = message, dur = math.clamp(tonumber(a.dur or a.duration) or 12, 5, 60) }
-            end
-        end
-        for _, a in ipairs(raw) do add(a) end
-        if #out == 0 then for _, a in pairs(raw) do add(a) end end
-        return out
-    end
-    local function cpPeerList(data)
-        if type(data) ~= "table" then return {}, false end
-        local raw = data.peers
-        if type(raw) ~= "table" then raw = data.users end
-        if type(raw) ~= "table" then return {}, false end
-        local out = {}
-        for key, pr in pairs(raw) do
-            if type(pr) == "table" then
-                local uid = tonumber(pr.uid or pr.userId or pr.id or key)
-                if uid then out[#out + 1] = { uid = uid, data = pr } end
-            end
-        end
-        return out, true
-    end
-    local function myRole()
-        local okr, r = pcall(function()
-            if isConfiguredScriptOwner(LP) then return "owner" end
-            if isConfiguredEliteUser(LP) then return "elite" end
-            if isConfiguredCocoStaff(LP) then return "staff" end
-            return "user"
-        end)
-        return (okr and r) or "user"
-    end
-    -- CP-HUB: fullscreen moderation screen (timeout countdown / permanent ban).
-    -- Reuses the CocoAdminFakeModal visual style. Re-applied on every beat while active;
-    -- persists across sessions because the HUB returns it with each beat.
-    local cpModGui, cpModCounting, cpModKey = nil, false, nil
-    local function cpDestroyModScreen()
-        cpModCounting = false
-        cpModKey = nil
-        if cpModGui then
-            local g = cpModGui
-            cpModGui = nil
-            pcall(function() g:Destroy() end)
-        end
-    end
-    local function cpShowModScreen(mod)
-        if type(mod) ~= "table" then return end
-        if mod.t == "timeout" and mod["until"] and mod["until"] <= os.time() then
-            cpDestroyModScreen()
-            return
-        end
-        local key = tostring(mod.t or "") .. "|" .. tostring(mod["until"] or "") .. "|" .. tostring(mod.reason or "") .. "|" .. tostring(mod.by or "")
-        if cpModGui and cpModGui.Parent and cpModKey == key then return end
-        cpDestroyModScreen()
-        local built = pcall(function()
-            local isBan = tostring(mod.t) == "ban"
-            local g = Instance.new("ScreenGui")
-            g.Name = "CocoPowderModScreen"
-            g.IgnoreGuiInset = true
-            g.DisplayOrder = 999999
-            g.ResetOnSpawn = false
-            g.Parent = GuiParent or LP:FindFirstChildOfClass("PlayerGui")
-            cpModGui = g
-
-            local dim = Instance.new("Frame", g)
-            dim.Size = UDim2.new(1, 0, 1, 0)
-            dim.BackgroundColor3 = Color3.fromRGB(12, 12, 14)
-            dim.BackgroundTransparency = 0.06
-            dim.BorderSizePixel = 0
-
-            local box = Instance.new("Frame", dim)
-            box.Size = UDim2.new(0, 420, 0, 262)
-            box.Position = UDim2.new(0.5, -210, 0.5, -131)
-            box.BackgroundColor3 = Color3.fromRGB(39, 41, 48)
-            box.BorderSizePixel = 0
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 10)
-            local bst = Instance.new("UIStroke", box)
-            bst.Color = isBan and Color3.fromRGB(190, 60, 60) or Color3.fromRGB(200, 150, 60)
-            bst.Thickness = 1.4
-
-            local title = Instance.new("TextLabel", box)
-            title.Size = UDim2.new(1, -32, 0, 42)
-            title.Position = UDim2.new(0, 16, 0, 8)
-            title.BackgroundTransparency = 1
-            title.Text = isBan and "\240\159\155\149 BANNED FROM LYRA" or "\240\159\148\184 TIMED OUT FROM LYRA"
-            title.TextColor3 = isBan and Color3.fromRGB(255, 96, 96) or Color3.fromRGB(255, 190, 90)
-            title.Font = Enum.Font.GothamBlack
-            title.TextSize = 19
-
-            local div = Instance.new("Frame", box)
-            div.Size = UDim2.new(1, -32, 0, 1)
-            div.Position = UDim2.new(0, 16, 0, 52)
-            div.BackgroundColor3 = Color3.fromRGB(70, 72, 82)
-            div.BorderSizePixel = 0
-
-            local body = Instance.new("TextLabel", box)
-            body.Size = UDim2.new(1, -40, 0, 100)
-            body.Position = UDim2.new(0, 20, 0, 62)
-            body.BackgroundTransparency = 1
-            body.TextWrapped = true
-            body.Text = "Reason: " .. tostring(mod.reason or "Unspecified")
-                .. "\nBy: @" .. tostring(mod.by or "Admin")
-                .. (isBan and "\n\nDuration: PERMANENT" or "")
-            body.TextColor3 = Color3.fromRGB(189, 190, 196)
-            body.Font = Enum.Font.GothamMedium
-            body.TextSize = 14
-
-            local foot = Instance.new("TextLabel", box)
-            foot.Size = UDim2.new(1, -40, 0, 30)
-            foot.Position = UDim2.new(0, 20, 1, -38)
-            foot.BackgroundTransparency = 1
-            foot.TextWrapped = true
-            foot.Text = "LYRA \xc2\xb7 this screen re-appears on every script use while the penalty is active"
-            foot.TextColor3 = Color3.fromRGB(130, 132, 142)
-            foot.Font = Enum.Font.Gotham
-            foot.TextSize = 10
-
-            if not isBan then
-                local cd = Instance.new("TextLabel", box)
-                cd.Size = UDim2.new(1, -40, 0, 30)
-                cd.Position = UDim2.new(0, 20, 0, 170)
-                cd.BackgroundTransparency = 1
-                cd.TextColor3 = Color3.new(1, 1, 1)
-                cd.Font = Enum.Font.GothamBold
-                cd.TextSize = 17
-                cpModCounting = true
-                task.spawn(function()
-                    while cpModCounting and cpModGui == g and g.Parent do
-                        local expiry = cpTimeSeconds(mod["until"])
-                        if not expiry then
-                            cd.Text = "Waiting for timeout expiry sync..."
-                            task.wait(1)
-                            continue
-                        end
-                        local rem = expiry - os.time()
-                        if rem <= 0 then
-                            cd.Text = "Timeout over"
-                            cpModCounting = false
-                            if cpModGui == g then cpDestroyModScreen() end
-                            break
-                        end
-                        local days = math.floor(rem / 86400)
-                        local hrs = math.floor((rem % 86400) / 3600)
-                        local mins = math.floor((rem % 3600) / 60)
-                        local secs = rem % 60
-                        cd.Text = "Time remaining: " .. (days > 0 and (tostring(days) .. "d ") or "")
-                            .. string.format("%02d:%02d:%02d", hrs, mins, secs)
-                        task.wait(1)
-                    end
-                end)
-            end
-            pcall(sError)
-        end)
-        if built and cpModGui and cpModGui.Parent then cpModKey = key
-        elseif not built then cpDestroyModScreen() end
-    end
-
-    local cpOwnTitleGui, cpOwnTitleLbl, cpOwnTitleStroke = nil, nil, nil
-    local function cpUpdateOwnTitle(t)
-        pcall(function()
-            if not (t and type(t.text) == "string" and t.text ~= "") then
-                if cpOwnTitleGui then
-                    local g = cpOwnTitleGui
-                    cpOwnTitleGui, cpOwnTitleLbl, cpOwnTitleStroke = nil, nil, nil
-                    pcall(function() g:Destroy() end)
-                end
-                return
-            end
-            local cpCont = GuiParent or LP:FindFirstChildOfClass("PlayerGui")
-            local ownTag = cpCont and cpCont.FindFirstChild and cpCont:FindFirstChild("CocoPowderTag_" .. tostring(LP.UserId))
-            if ownTag then
-                if cpOwnTitleGui then
-                    local g = cpOwnTitleGui
-                    cpOwnTitleGui, cpOwnTitleLbl, cpOwnTitleStroke = nil, nil, nil
-                    pcall(function() g:Destroy() end)
-                end
-                return
-            end
-            local ch = LP and LP.Character
-            local head = ch and (ch:FindFirstChild("Head") or ch:FindFirstChild("HumanoidRootPart"))
-            if not head then return end
-            if not cpOwnTitleGui or not cpOwnTitleGui.Parent then
-                local g = Instance.new("BillboardGui")
-                g.Name = "CocoPowderOwnTitle"
-                g.Size = UDim2.new(0, 200, 0, 18)
-                g.StudsOffset = Vector3.new(0, 2.92, 0)
-                g.AlwaysOnTop = true
-                g.MaxDistance = 360
-                g.LightInfluence = 0
-                g.ResetOnSpawn = false
-                local tl = Instance.new("TextLabel")
-                tl.Name = "TitleText"
-                tl.Size = UDim2.new(1, 0, 1, 0)
-                tl.BackgroundTransparency = 1
-                tl.TextXAlignment = Enum.TextXAlignment.Center
-                tl.TextSize = 13
-                tl.ZIndex = 6
-                tl.Parent = g
-                cpOwnTitleGui = g
-                cpOwnTitleLbl = tl
-            end
-            cpOwnTitleGui.Adornee = head
-            cpOwnTitleGui.Parent = GuiParent or LP:FindFirstChildOfClass("PlayerGui")
-            local tl = cpOwnTitleLbl
-            tl.Text = tostring(t.text)
-            local w = tonumber(t.weight) or 800
-            tl.Font = (w >= 900 and Enum.Font.GothamBlack) or (w >= 700 and Enum.Font.GothamBold) or Enum.Font.Gotham
-            local okc, tcol = pcall(function()
-                local hex = tostring(t.color or "#f43f5e")
-                return Color3.fromRGB(tonumber(hex:sub(2, 3), 16) or 244, tonumber(hex:sub(4, 5), 16) or 63, tonumber(hex:sub(6, 7), 16) or 94)
-            end)
-            tl.TextColor3 = okc and tcol or Color3.fromRGB(244, 63, 94)
-            local sk = tonumber(t.stroke) or 0
-            if sk > 0 then
-                if not cpOwnTitleStroke or not cpOwnTitleStroke.Parent then
-                    cpOwnTitleStroke = Instance.new("UIStroke")
-                    cpOwnTitleStroke.Color = Color3.new(0, 0, 0)
-                    cpOwnTitleStroke.Transparency = 0.15
-                    cpOwnTitleStroke.Parent = tl
-                end
-                cpOwnTitleStroke.Thickness = math.clamp(sk, 0.5, 3)
-            elseif cpOwnTitleStroke and cpOwnTitleStroke.Parent then
-                cpOwnTitleStroke:Destroy()
-                cpOwnTitleStroke = nil
-            end
-        end)
-    end
-
-    -- CP-HUB: announcement banners (DeathNote-style) -- queue, once per session per id.
-    local CocoPresenceAnnShown = {}
-    local cpAnnGui, cpAnnQueue, cpAnnBusy, cpAnnSocket, cpAckPending = nil, {}, false, nil, nil
-    local function cpAnnDestroy()
-        if cpAnnGui then
-            local g = cpAnnGui
-            cpAnnGui = nil
-            pcall(function() g:Destroy() end)
-        end
-    end
-    local function cpShowAnnouncements(list)
-        if type(list) ~= "table" then return end
-        for _, a in ipairs(list) do
-            local id = tostring(a and a.id or "")
-            local text = tostring(a and a.text or "")
-            if id ~= "" and text ~= "" and not CocoPresenceAnnShown[id] then
-                CocoPresenceAnnShown[id] = true
-                cpAnnQueue[#cpAnnQueue + 1] = { id = id, text = text, dur = tonumber(a.dur) or 12 }
-            end
-        end
-        if not cpAnnBusy and #cpAnnQueue > 0 then
-            cpAnnBusy = true
-            task.spawn(function()
-                while #cpAnnQueue > 0 do
-                    if _G.__COCO_SESSION_ID ~= cpSession then break end
-                    local item = table.remove(cpAnnQueue, 1)
-                    local g, card, closed, finished = nil, nil, false, false
-                    pcall(function()
-                        local cont = GuiParent or LP:FindFirstChildOfClass("PlayerGui")
-                        cpAnnDestroy()
-                        local g2 = Instance.new("ScreenGui")
-                        g2.Name = "CocoPowderAnnounce"
-                        g2.IgnoreGuiInset = true
-                        g2.DisplayOrder = 999998
-                        g2.ResetOnSpawn = false
-                        g2.Parent = cont
-                        cpAnnGui = g2
-                        local card2 = Instance.new("CanvasGroup")
-                        card2.Size = UDim2.new(0, 480, 0, 118)
-                        card2.BackgroundColor3 = Color3.fromRGB(25, 20, 34)
-                        card2.BorderSizePixel = 0
-                        card2.GroupTransparency = 1
-                        card2.ClipsDescendants = true
-                        card2.Parent = g2
-                        local vgrad = Instance.new("UIGradient")
-                        vgrad.Color = ColorSequence.new(Color3.fromRGB(21, 17, 29), Color3.fromRGB(35, 28, 47))
-                        vgrad.Rotation = 115
-                        vgrad.Parent = card2
-                        local corners = Instance.new("UICorner")
-                        corners.CornerRadius = UDim.new(0, 16)
-                        corners.Parent = card2
-                        local cst = Instance.new("UIStroke")
-                        cst.Name = "AnnStroke"
-                        cst.Color = Color3.fromRGB(184, 118, 255)
-                        cst.Thickness = 1.6
-                        cst.Transparency = 0.25
-                        cst.Parent = card2
-                        local strip = Instance.new("Frame")
-                        strip.Name = "AnnStrip"
-                        strip.Size = UDim2.new(1, -24, 0, 3)
-                        strip.Position = UDim2.new(0, 12, 0, 0)
-                        strip.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-                        strip.BorderSizePixel = 0
-                        strip.Parent = card2
-                        local stripc = Instance.new("UICorner")
-                        stripc.CornerRadius = UDim.new(1, 0)
-                        stripc.Parent = strip
-                        local sgrad = Instance.new("UIGradient")
-                        sgrad.Color = ColorSequence.new({
-                            ColorSequenceKeypoint.new(0, Color3.fromRGB(184, 118, 255)),
-                            ColorSequenceKeypoint.new(0.35, Color3.fromRGB(216, 142, 255)),
-                            ColorSequenceKeypoint.new(0.65, Color3.fromRGB(226, 200, 255)),
-                            ColorSequenceKeypoint.new(1, Color3.fromRGB(132, 76, 222)),
-                        })
-                        sgrad.Offset = -1
-                        sgrad.Parent = strip
-                        local icon = Instance.new("Frame")
-                        icon.Name = "AnnIcon"
-                        icon.Size = UDim2.new(0, 40, 0, 40)
-                        icon.Position = UDim2.new(0, 14, 0, 22)
-                        icon.BackgroundColor3 = Color3.fromRGB(132, 76, 222)
-                        icon.BorderSizePixel = 0
-                        icon.Parent = card2
-                        local iconc = Instance.new("UICorner")
-                        iconc.CornerRadius = UDim.new(1, 0)
-                        iconc.Parent = icon
-                        local iconst = Instance.new("UIStroke")
-                        iconst.Color = Color3.fromRGB(184, 118, 255)
-                        iconst.Thickness = 1.5
-                        iconst.Parent = icon
-                        local ibang = Instance.new("TextLabel")
-                        ibang.Size = UDim2.new(1, 0, 1, 0)
-                        ibang.BackgroundTransparency = 1
-                        ibang.Text = "!"
-                        ibang.TextColor3 = Color3.fromRGB(226, 200, 255)
-                        ibang.Font = Enum.Font.GothamBlack
-                        ibang.TextSize = 22
-                        ibang.Parent = icon
-                        local lbl1 = Instance.new("TextLabel")
-                        lbl1.Size = UDim2.new(1, -122, 0, 20)
-                        lbl1.Position = UDim2.new(0, 64, 0, 14)
-                        lbl1.BackgroundTransparency = 1
-                        lbl1.Text = "LYRA - ANNOUNCEMENT"
-                        lbl1.TextColor3 = Color3.fromRGB(255, 255, 255)
-                        lbl1.Font = Enum.Font.GothamBlack
-                        lbl1.TextSize = 15
-                        lbl1.TextXAlignment = Enum.TextXAlignment.Left
-                        lbl1.Parent = card2
-                        local tg = Instance.new("UIGradient")
-                        tg.Color = ColorSequence.new(Color3.fromRGB(216, 142, 255), Color3.fromRGB(184, 118, 255), Color3.fromRGB(226, 200, 255))
-                        tg.Parent = lbl1
-                        local lbl2 = Instance.new("TextLabel")
-                        lbl2.Size = UDim2.new(1, -122, 0, 58)
-                        lbl2.Position = UDim2.new(0, 64, 0, 36)
-                        lbl2.BackgroundTransparency = 1
-                        lbl2.Text = tostring(item.text)
-                        lbl2.TextWrapped = true
-                        lbl2.TextColor3 = Color3.fromRGB(245, 242, 252)
-                        lbl2.Font = Enum.Font.GothamMedium
-                        lbl2.TextSize = (#tostring(item.text) > 120) and 12 or 14
-                        lbl2.TextXAlignment = Enum.TextXAlignment.Left
-                        lbl2.TextYAlignment = Enum.TextYAlignment.Top
-                        lbl2.Parent = card2
-                        local pbar = Instance.new("Frame")
-                        pbar.Size = UDim2.new(1, -24, 0, 4)
-                        pbar.Position = UDim2.new(0, 12, 1, -10)
-                        pbar.BackgroundColor3 = Color3.fromRGB(36, 29, 48)
-                        pbar.BorderSizePixel = 0
-                        pbar.Parent = card2
-                        local pbarc = Instance.new("UICorner")
-                        pbarc.CornerRadius = UDim.new(1, 0)
-                        pbarc.Parent = pbar
-                        local pfill = Instance.new("Frame")
-                        pfill.Name = "AnnFill"
-                        pfill.Size = UDim2.new(1, 0, 1, 0)
-                        pfill.BackgroundColor3 = Color3.fromRGB(184, 118, 255)
-                        pfill.BorderSizePixel = 0
-                        pfill.Parent = pbar
-                        local pfillc = Instance.new("UICorner")
-                        pfillc.CornerRadius = UDim.new(1, 0)
-                        pfillc.Parent = pfill
-                        local pfg = Instance.new("UIGradient")
-                        pfg.Color = ColorSequence.new(Color3.fromRGB(184, 118, 255), Color3.fromRGB(216, 142, 255))
-                        pfg.Parent = pfill
-                        local xb = Instance.new("TextButton")
-                        xb.Size = UDim2.new(0, 26, 0, 26)
-                        xb.Position = UDim2.new(1, -34, 0, 10)
-                        xb.BackgroundColor3 = Color3.fromRGB(40, 31, 54)
-                        xb.Text = "X"
-                        xb.TextColor3 = Color3.fromRGB(136, 125, 155)
-                        xb.Font = Enum.Font.GothamBold
-                        xb.TextSize = 14
-                        xb.Parent = card2
-                        local xbc = Instance.new("UICorner")
-                        xbc.CornerRadius = UDim.new(1, 0)
-                        xbc.Parent = xb
-                        pcall(function()
-                            xb.MouseButton1Click:Connect(function()
-                                closed = true
-                            end)
-                        end)
-                        local shine = Instance.new("Frame")
-                        shine.Name = "AnnShine"
-                        shine.Size = UDim2.new(0, 90, 1, -8)
-                        shine.Position = UDim2.new(0, -110, 0, 4)
-                        shine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-                        shine.BackgroundTransparency = 0.88
-                        shine.BorderSizePixel = 0
-                        shine.Visible = false
-                        shine.Parent = card2
-                        local shinec = Instance.new("UICorner")
-                        shinec.CornerRadius = UDim.new(1, 0)
-                        shinec.Parent = shine
-                        g = g2
-                        card = card2
-                        CocoPresenceAnnAck = tostring(item.id or "")
-                        cpAckPending = CocoPresenceAnnAck
-                        CocoPresenceDiagnostics.lastAnnouncementAt = os.time()
-                    end)
-                    if g and card then
-                        local started = os.clock()
-                        task.spawn(function()
-                            -- velvet entrance: slide + scale + fade + glow (own coroutine: no cross-pcall yield)
-                            card.Position = UDim2.new(0.5, -240, 0, -150)
-                            local scale = Instance.new("UIScale")
-                            scale.Name = "AnnScale"
-                            scale.Scale = 0.82
-                            scale.Parent = card
-                            pcall(function()
-                                TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, -240, 0, 16), GroupTransparency = 0 }):Play()
-                                TweenService:Create(scale, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-                            end)
-                            pcall(sWhoosh)
-                            task.spawn(function()
-                                -- flowing silk strip (UIGradient offset sweep)
-                                while not closed and cpAnnGui == g and g.Parent do
-                                    pcall(function()
-                                        local st = card:FindFirstChild("AnnStrip", true)
-                                        local sg = st and st:FindFirstChildOfClass("UIGradient")
-                                        if sg then
-                                            sg.Offset = -1
-                                            TweenService:Create(sg, TweenInfo.new(1.6, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut), { Offset = 1 }):Play()
-                                        end
-                                    end)
-                                    task.wait(1.7)
-                                end
-                            end)
-                            task.spawn(function()
-                                -- shine sweep across the card
-                                while not closed and cpAnnGui == g and g.Parent do
-                                    pcall(function()
-                                        local sh = card:FindFirstChild("AnnShine", true)
-                                        if sh then
-                                            sh.Visible = true
-                                            sh.Position = UDim2.new(0, -110, 0, 4)
-                                            TweenService:Create(sh, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Position = UDim2.new(1, 20, 0, 4) }):Play()
-                                        end
-                                    end)
-                                    task.wait(2.8)
-                                end
-                            end)
-                            local dur = math.max(5, tonumber(item.dur) or 12)
-                            pcall(function()
-                                local pf = card:FindFirstChild("AnnFill", true)
-                                if pf then
-                                    TweenService:Create(pf, TweenInfo.new(dur, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), { Size = UDim2.new(0, 0, 1, 0) }):Play()
-                                end
-                            end)
-                            local cpLeft = dur
-                            local cpK = 0
-                            while cpLeft > 0 and not closed and cpAnnGui == g and g.Parent do
-                                task.wait(0.25)
-                                cpLeft = cpLeft - 0.25
-                                cpK = cpK + 1
-                                if cpK % 4 == 0 then
-                                    pcall(function()
-                                        local st = card:FindFirstChild("AnnStroke", true)
-                                        if st then
-                                            TweenService:Create(st, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Transparency = (math.floor(cpK / 4) % 2 == 0) and 0.55 or 0.15 }):Play()
-                                        end
-                                    end)
-                                end
-                            end
-                            closed = true
-                            if cpAnnGui == g then
-                                pcall(function()
-                                    local sc = card:FindFirstChild("AnnScale", true)
-                                    if sc then
-                                        TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.9 }):Play()
-                                    end
-                                    TweenService:Create(card, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, -240, 0, -150), GroupTransparency = 1 }):Play()
-                                end)
-                                task.wait(0.36)
-                                cpAnnDestroy()
-                            end
-                            finished = true
-                        end)
-                        while not finished and (os.clock() - started) < (math.max(5, tonumber(item.dur) or 12) + 4) do
-                            task.wait(0.1)
-                        end
-                        if not finished then
-                            closed = true
-                            if cpAnnGui == g then cpAnnDestroy() end
-                        end
-                    else
-                        CocoPresenceAnnShown[item.id] = nil
-                        cpAnnDestroy()
-                    end
-                end
-                cpAnnBusy = false
-            end)
-        end
-    end
-
-    local cpBeatBusy, cpBeatWarned = false, false
-    local function beatOnce()
-        if cpBeatBusy or _G.__COCO_SESSION_ID ~= cpSession or not CPB.Enabled or not LP or not LP.UserId then return end
-        cpBeatBusy = true
-        CocoPresenceDiagnostics.lastError = ""
-        local job = tostring(game.JobId or "")
-        if job == "" then job = "job-" .. tostring(game.PlaceId or 0) end
-        local ackSent = cpAckPending
-        for idx = 1, #CPB.URLS do
-            local url = CPB.URLS[idx] .. "/beat"
-                .. "?uid=" .. enc(LP.UserId)
-                .. "&name=" .. enc(LP.Name)
-                .. "&dname=" .. enc(LP.DisplayName)
-                .. "&role=" .. enc(myRole())
-                .. "&job=" .. enc(job)
-                .. "&place=" .. enc(game.PlaceId or 0)
-                .. (ackSent and ("&ack=" .. enc(ackSent)) or "")
-                .. "&b=" .. tostring(os.time()) .. tostring(math.random(1000, 9999))
-            local data = cpDecode(cpHttpGet(url))
-            if data and data.ok == true then
-                CPB.Active = idx
-                local now = os.clock()
-                local peers, hasPeers = cpPeerList(data)
-                if hasPeers then
-                    local seen = {}
-                    local seenCount = 0
-                    for _, peer in ipairs(peers) do
-                        local pr = peer.data
-                        local puid = peer.uid
-                        if puid ~= LP.UserId and Players:GetPlayerByUserId(puid) then
-                            seen[puid] = true
-                            seenCount = seenCount + 1
-                            local ptitle = cpTitle(pr.t or pr.title or cpLookup(data.titles, puid))
-                            local old = CocoPresencePeers[puid]
-                            local name = tostring(pr.name or "")
-                            local dname = tostring(pr.dname or pr.displayName or "")
-                            local role = tostring(pr.role or "user"):lower()
-                            if old then
-                                old.name, old.dname, old.role = name, dname, role
-                                old.ts, old.title = now, ptitle
-                            else
-                                CocoPresencePeers[puid] = { uid = puid, name = name, dname = dname, role = role, ts = now, title = ptitle }
-                            end
-                        end
-                    end
-                    for puid, entry in pairs(CocoPresencePeers) do
-                        if not seen[puid] and (now - (entry.ts or 0)) > CPB.Grace then CocoPresencePeers[puid] = nil end
-                    end
-                    CocoPresenceDiagnostics.peerCount = seenCount
-                end
-                CocoPresenceLastBeatOK = now
-                CocoPresenceDiagnostics.lastBeatAt = os.time()
-                CocoPresenceDiagnostics.lastBeatHost = CPB.URLS[idx]
-                CocoPresenceDiagnostics.lastError = ""
-                cpBeatWarned = false
-                if ackSent and cpAckPending == ackSent then cpAckPending = nil end
-                CocoPresenceMyTitle = cpTitle(data.title) or cpTitle(data.t) or cpTitle(cpLookup(data.titles, LP.UserId))
-                CocoPresenceMod = cpMod(data.mod) or cpMod(data.moderation) or cpMod(cpLookup(data.mods, LP.UserId))
-                if CocoPresenceMod then pcall(cpShowModScreen, CocoPresenceMod) else pcall(cpDestroyModScreen) end
-                local announcements = cpAnnouncements(data)
-                if announcements then pcall(cpShowAnnouncements, announcements) end
-                pcall(updateOverheadNameTags)
-                pcall(cpUpdateOwnTitle, CocoPresenceMyTitle)
-                cpBeatBusy = false
-                return
-            end
-            if data and data.reason then CocoPresenceDiagnostics.lastError = tostring(data.reason) end
-        end
-        if CocoPresenceDiagnostics.lastError == "" then CocoPresenceDiagnostics.lastError = "NETWORK_OR_INVALID_JSON" end
-        if not cpBeatWarned then
-            warn("[COCO PANEL] Heartbeat failed: " .. CocoPresenceDiagnostics.lastError .. " (use _G.COCO_PANEL_STATUS() for details)")
-            cpBeatWarned = true
-        end
-        cpBeatBusy = false
-    end
-    task.spawn(function()
-        task.wait(1.5)
-        local cpBeatN = 0
-        local CPBWaits = { 30, 60 }
-        while _G.__COCO_SESSION_ID == cpSession do
-            pcall(beatOnce)
-            cpBeatN = cpBeatN + 1
-            task.wait((CPBWaits[cpBeatN] or CPB.Every) + math.random(0, 3))
-        end
-    end)
-    -- CP-HUB: announcement feed + optional WebSocket; polling remains active as a fallback.
-    local cpAnnWSOK = false
-    task.spawn(function()
-        local feedUrl = "https://coco-announce.coco-ann.workers.dev/feed"
-        local annFirst = true
-        while _G.__COCO_SESSION_ID == cpSession do
-            task.wait(annFirst and 2 or (cpAnnWSOK and 15 or 5))
-            annFirst = false
-            local data = cpDecode(cpHttpGet(feedUrl))
-            if data and data.ok == true then
-                CocoPresenceDiagnostics.announcementFeedOK = true
-                local list = cpAnnouncements(data)
-                if list then pcall(cpShowAnnouncements, list) end
-            else
-                CocoPresenceDiagnostics.announcementFeedOK = false
-            end
-        end
-    end)
-    local function cpCloseSocket(ws)
-        if not ws then return end
-        pcall(function()
-            if type(ws.Close) == "function" then ws:Close()
-            elseif type(ws.close) == "function" then ws:close() end
-        end)
-    end
-    task.spawn(function()
-        task.wait(4)
-        local okW, wsm = pcall(function() return WebSocket end)
-        if not okW or not wsm then return end
-        local connect = nil
-        if type(wsm) == "table" and type(wsm.connect) == "function" then connect = wsm.connect
-        elseif type(wsm) == "table" and type(wsm.Connect) == "function" then connect = wsm.Connect
-        elseif type(wsm) == "function" then connect = wsm end
-        if type(connect) ~= "function" then return end
-        local back = 45
-        while _G.__COCO_SESSION_ID == cpSession do
-            local ok, ws = pcall(connect, "wss://coco-announce.coco-ann.workers.dev/ws")
-            if ok and ws then
-                cpAnnSocket = ws
-                back = 45
-                local alive, attached = true, false
-                local function onMessage(payload)
-                    local data = cpDecode(tostring(payload))
-                    if data and data.ok == true then
-                        local list = cpAnnouncements(data)
-                        if list then pcall(cpShowAnnouncements, list) end
-                    end
-                end
-                local function onClose()
-                    alive = false
-                    cpAnnWSOK = false
-                    CocoPresenceDiagnostics.websocketConnected = false
-                end
-                pcall(function()
-                    if ws.OnMessage and type(ws.OnMessage.Connect) == "function" then ws.OnMessage:Connect(onMessage); attached = true
-                    elseif type(ws.OnMessage) == "function" then ws.OnMessage(onMessage); attached = true
-                    else
-                        local okSet = pcall(function() ws.onmessage = onMessage end)
-                        if okSet and ws.onmessage == onMessage then attached = true end
-                    end
-                end)
-                pcall(function()
-                    if ws.OnClose and type(ws.OnClose.Connect) == "function" then ws.OnClose:Connect(onClose)
-                    elseif type(ws.OnClose) == "function" then ws.OnClose(onClose)
-                    else pcall(function() ws.onclose = onClose end) end
-                end)
-                cpAnnWSOK = attached
-                CocoPresenceDiagnostics.websocketConnected = attached
-                while alive and _G.__COCO_SESSION_ID == cpSession do
-                    if type(ws.Send) == "function" then pcall(function() ws:Send("ping") end)
-                    elseif type(ws.send) == "function" then pcall(function() ws:send("ping") end) end
-                    task.wait(90)
-                end
-                cpCloseSocket(ws)
-                if cpAnnSocket == ws then cpAnnSocket = nil end
-            else
-                cpAnnWSOK = false
-                CocoPresenceDiagnostics.websocketConnected = false
-            end
-            if _G.__COCO_SESSION_ID ~= cpSession then break end
-            task.wait(back)
-            if back < 600 then back = back * 2 end
-        end
-    end)
-    -- CP-HUB: unload cleanup. Menu-unload (shutdown) destroys the main UI -> monitor notices
-    -- and removes tags + mod screen + own title. Executor hard-unload kills all Lua threads
-    -- (nothing can run post-mortem) -> next re-execute's cleanupOldGuis wipes every
-    -- CocoPowder* instance; plus _G.COCO_POWDER_CLEANUP() is callable manually.
     local cpCharConn = nil
     local function cpPresenceCleanup()
         pcall(function()
             for uid in pairs(OverheadTagGuis) do removeOverheadTagForUser(uid) end
         end)
-        pcall(cpDestroyModScreen)
-        pcall(cpUpdateOwnTitle, nil)
-        pcall(cpAnnDestroy)
-        cpAnnQueue = {}
-        cpAnnBusy = false
         if cpCharConn then pcall(function() cpCharConn:Disconnect() end) end
         cpCharConn = nil
-        if cpAnnSocket then cpCloseSocket(cpAnnSocket) end
-        cpAnnSocket = nil
     end
     _G.COCO_POWDER_CLEANUP = cpPresenceCleanup
     _G.COCO_PANEL_STATUS = function()
         return {
-            lastBeatAt = CocoPresenceDiagnostics.lastBeatAt,
-            lastBeatHost = CocoPresenceDiagnostics.lastBeatHost,
-            lastError = CocoPresenceDiagnostics.lastError,
-            peerCount = CocoPresenceDiagnostics.peerCount,
-            announcementFeedOK = CocoPresenceDiagnostics.announcementFeedOK,
-            websocketConnected = CocoPresenceDiagnostics.websocketConnected,
-            lastAnnouncementAt = CocoPresenceDiagnostics.lastAnnouncementAt,
-            lastAnnouncementId = CocoPresenceAnnAck,
-            titleActive = CocoPresenceMyTitle ~= nil,
-            moderationActive = CocoPresenceMod ~= nil,
+            lastBeatAt = 0,
+            lastBeatHost = "local",
+            lastError = "",
+            peerCount = 0,
+            announcementFeedOK = false,
+            websocketConnected = false,
+            lastAnnouncementAt = 0,
+            lastAnnouncementId = "",
+            titleActive = false,
+            moderationActive = false,
         }
     end
     pcall(function()
@@ -18302,24 +17535,7 @@ do
             end
             task.wait(0.4)
             pcall(updateOverheadNameTags)
-            pcall(cpUpdateOwnTitle, CocoPresenceMyTitle)
         end)
-    end)
-    task.spawn(function()
-        local seenMain = false
-        while _G.__COCO_SESSION_ID == cpSession do
-            task.wait(3)
-            pcall(function()
-                local cont = GuiParent or (LP and LP:FindFirstChildOfClass("PlayerGui"))
-                local main = cont and cont:FindFirstChild("CocoPowderV36_Novoline")
-                if main then
-                    seenMain = true
-                elseif seenMain then
-                    pcall(cpPresenceCleanup)
-                    seenMain = false
-                end
-            end)
-        end
     end)
 end
 
@@ -43159,7 +42375,7 @@ local function buildMainUI()
         sidebarVisible = true,
         sfxEnabled = true,
         glassMode = false,
-        nebulaEnabled = true, -- Enabled by default for crisp Novoline moving silk-plasma background
+        nebulaEnabled = false, -- Default OFF for maximum FPS (toggleable in Visuals -> Themes)
         saveWindows = true,
         autoNearestFallback = true,
         activeCategory = "General",
@@ -43182,20 +42398,19 @@ local function buildMainUI()
         setSelfOverheadTagEnabled = nil,
     }
 
-    -- Compute sleek unified window dimensions (Icon-over-Label Left Rail + Main Workspace)
     local function computeDualLayout(sw, sh, showSide)
         local isPortrait = (sw < 560) or (sh > sw)
         local gap = 0
-        local sideW = showSide and (isPortrait and 62 or 76) or 0
+        local sideW = showSide and (isPortrait and 64 or 78) or 0
         local mainW
         if isPortrait then
-            mainW = math.clamp(sw - sideW - 18, 240, 360)
+            mainW = math.clamp(sw - sideW - 18, 250, 360)
         else
-            mainW = math.clamp(math.floor(sw * 0.48), 440, 610)
+            mainW = math.clamp(math.floor(sw * 0.44), 460, 560)
         end
         local cardH = isPortrait
-            and math.clamp(math.floor(sh * 0.50), 300, 420)
-            or  math.clamp(math.floor(sh * 0.62), 360, 470)
+            and math.clamp(math.floor(sh * 0.56), 340, 430)
+            or  math.clamp(math.floor(sh * 0.62), 410, 485)
         return sideW, gap, mainW, cardH
     end
 
@@ -43259,12 +42474,12 @@ local function buildMainUI()
     cpDropdownOpen = false
     islandTabBtns = {}
     do
-        local islandW = isMobileDevice and 316 or 388
-        local islandH = isMobileDevice and 34 or 40
+        local islandW = isMobileDevice and 292 or 356
+        local islandH = isMobileDevice and 32 or 36
         mobToggle = Instance.new("Frame")
         mobToggle.Name = "CocoPowderLauncher"
         mobToggle.Size = UDim2.new(0, islandW, 0, islandH)
-        mobToggle.Position = UDim2.new(0.5, -math.floor(islandW / 2), 0, isMobileDevice and 8 or 12)
+        mobToggle.Position = UDim2.new(0.5, -math.floor(islandW / 2), 0, isMobileDevice and 8 or 10)
         mobToggle.BackgroundColor3 = Color3.fromRGB(16, 18, 28)
         mobToggle.BackgroundTransparency = 0.06
         mobToggle.BorderSizePixel = 0
@@ -43325,9 +42540,7 @@ local function buildMainUI()
             imgLbl.Image = direct
             if _lyraResolvedLogoUrl then return end
             task.spawn(function()
-                local cp = nil
-                pcall(function() cp = game:GetService("ContentProvider") end)
-                if cp then pcall(function() cp:PreloadAsync({ direct }) end) end
+                -- Async stream without blocking ContentProvider:PreloadAsync
                 task.wait(0.35)
                 local loaded = false
                 pcall(function() loaded = (imgLbl and imgLbl.Parent and imgLbl.IsLoaded == true) end)
@@ -43657,42 +42870,38 @@ local function buildMainUI()
         FlingCountdownLabel = fCount
     end
 
-    -- Unified Seamless LYRA Obsidian-Plum Glass Window (Left Icon Rail + Main Workspace)
     local rootWrap = Instance.new("Frame")
     rootWrap.Name = "NovolineDualRoot"
     rootWrap.AnchorPoint = Vector2.new(0.5, 0.5)
     rootWrap.Size = UDim2.new(0, totalW, 0, cardH)
     rootWrap.Position = UDim2.new(0.5, 0, 0.53, 0)
-    rootWrap.BackgroundColor3 = T.BG
+    rootWrap.BackgroundColor3 = Color3.fromRGB(22, 11, 24)
     rootWrap.BackgroundTransparency = 0.04
     rootWrap.BorderSizePixel = 0
     rootWrap.ClipsDescendants = true
     rootWrap.Active = true
     rootWrap.ZIndex = 5
     rootWrap.Parent = gui
-    Instance.new("UICorner", rootWrap).CornerRadius = UDim.new(0, 16)
+    Instance.new("UICorner", rootWrap).CornerRadius = UDim.new(0, 20)
 
     do
         local rootBgGrad = Instance.new("UIGradient")
         rootBgGrad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0.0, Color3.fromRGB(36, 14, 34)),
-            ColorSequenceKeypoint.new(0.45, Color3.fromRGB(16, 10, 20)),
-            ColorSequenceKeypoint.new(1.0, Color3.fromRGB(12, 8, 16)),
+            ColorSequenceKeypoint.new(0.0, Color3.fromRGB(54, 18, 44)),
+            ColorSequenceKeypoint.new(0.45, Color3.fromRGB(22, 11, 24)),
+            ColorSequenceKeypoint.new(1.0, Color3.fromRGB(13, 8, 16)),
         })
-        rootBgGrad.Rotation = 135
+        rootBgGrad.Rotation = 130
         rootBgGrad.Parent = rootWrap
 
         local rootOuterStroke = Instance.new("UIStroke")
-        rootOuterStroke.Color = Color3.fromRGB(128, 86, 132)
-        rootOuterStroke.Thickness = 1.15
-        rootOuterStroke.Transparency = 0.56
+        rootOuterStroke.Color = Color3.fromRGB(145, 96, 146)
+        rootOuterStroke.Thickness = 1.2
+        rootOuterStroke.Transparency = 0.52
         rootOuterStroke.Parent = rootWrap
         table.insert(UI.themeDynamicStrokes, rootOuterStroke)
     end
 
-    -- ----------------------------------------------------------------------------
-    -- LEFT VERTICAL ICON-OVER-LABEL NAVIGATION RAIL (Matches Reference Sidebar!)
-    -- ----------------------------------------------------------------------------
     local catShadow = Instance.new("Frame")
     catShadow.Name = "CategoriesShadow"
     catShadow.Size = UDim2.new(0, 1, 0, 1)
@@ -43701,12 +42910,12 @@ local function buildMainUI()
     catShadow.ZIndex = 4
     catShadow.Parent = rootWrap
 
+    -- Keep child panes transparent so rootWrap's 20px UICorner renders cleanly without square bleed
     local catCard = Instance.new("Frame")
     catCard.Name = "CategoriesCard"
     catCard.Size = UDim2.new(0, sideW, 1, 0)
     catCard.Position = UDim2.new(0, 0, 0, 0)
-    catCard.BackgroundColor3 = Color3.fromRGB(15, 8, 18)
-    catCard.BackgroundTransparency = 0.16
+    catCard.BackgroundTransparency = 1
     catCard.BorderSizePixel = 0
     catCard.ClipsDescendants = true
     catCard.Active = true
@@ -43717,14 +42926,14 @@ local function buildMainUI()
     local catStroke = Instance.new("UIStroke")
     catStroke.Color = T.Border
     catStroke.Thickness = 1
-    catStroke.Transparency = 0.85
+    catStroke.Transparency = 1
     catStroke.Parent = catCard
 
     do
         local catRailDivider = Instance.new("Frame")
         catRailDivider.Name = "RailDivider"
-        catRailDivider.Size = UDim2.new(0, 1, 1, 0)
-        catRailDivider.Position = UDim2.new(1, -1, 0, 0)
+        catRailDivider.Size = UDim2.new(0, 1, 1, -28)
+        catRailDivider.Position = UDim2.new(1, -1, 0, 14)
         catRailDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         catRailDivider.BackgroundTransparency = 0.90
         catRailDivider.BorderSizePixel = 0
@@ -43732,7 +42941,6 @@ local function buildMainUI()
         catRailDivider.Parent = catCard
     end
 
-    -- Top Emblem Header inside Left Rail
     local catHeader = Instance.new("Frame")
     catHeader.Name = "CatHeader"
     catHeader.Size = UDim2.new(1, 0, 0, 52)
@@ -43744,9 +42952,9 @@ local function buildMainUI()
     do
         local lyraPanelLogo = Instance.new("ImageLabel")
         lyraPanelLogo.Name = "LyraPanelLogo"
-        lyraPanelLogo.Size = UDim2.new(0, 30, 0, 30)
+        lyraPanelLogo.Size = UDim2.new(0, 28, 0, 28)
         lyraPanelLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-        lyraPanelLogo.Position = UDim2.new(0.5, 0, 0.5, 0)
+        lyraPanelLogo.Position = UDim2.new(0.5, 0, 0.5, 2)
         lyraPanelLogo.BackgroundTransparency = 1
         lyraPanelLogo.BorderSizePixel = 0
         lyraPanelLogo.ScaleType = Enum.ScaleType.Fit
@@ -43756,11 +42964,10 @@ local function buildMainUI()
         if _G.__LYRA_APPLY_LOGO then _G.__LYRA_APPLY_LOGO(lyraPanelLogo) end
     end
 
-    -- Scrollable Vertical Icon-Over-Label Nav Stack
     local catListScroll = Instance.new("ScrollingFrame")
     catListScroll.Name = "CategoryList"
-    catListScroll.Size = UDim2.new(1, -8, 1, -58)
-    catListScroll.Position = UDim2.new(0, 4, 0, 54)
+    catListScroll.Size = UDim2.new(1, -10, 1, -60)
+    catListScroll.Position = UDim2.new(0, 5, 0, 54)
     catListScroll.BackgroundTransparency = 1
     catListScroll.BorderSizePixel = 0
     catListScroll.ScrollBarThickness = 0
@@ -43797,7 +43004,7 @@ local function buildMainUI()
     mainCard.Size = UDim2.new(0, mainW, 1, 0)
     mainCard.Position = UDim2.new(0, sideW, 0, 0)
     mainCard.BackgroundColor3 = T.BG
-    mainCard.BackgroundTransparency = 0.25
+    mainCard.BackgroundTransparency = 1
     mainCard.BorderSizePixel = 0
     mainCard.ClipsDescendants = true
     mainCard.Active = true
@@ -43965,8 +43172,8 @@ local function buildMainUI()
 
     local mainStroke = Instance.new("UIStroke")
     mainStroke.Color = T.Border
-    mainStroke.Thickness = 1.2
-    mainStroke.Transparency = 0.22
+    mainStroke.Thickness = 1
+    mainStroke.Transparency = 1
     mainStroke.Parent = mainCard
 
     -- Specular Top Rim Glow on both Cards for a refined Glassmorphic finish
@@ -43994,37 +43201,27 @@ local function buildMainUI()
     addTopRimGlow(catCard)
     addTopRimGlow(mainCard)
 
-    -- Sleek Unified Top Bar: Inline Search/Command Bar + Target Pill + Window Controls (Matches Reference Screenshots!)
     local mainHeader = Instance.new("Frame")
     mainHeader.Name = "MainHeader"
-    mainHeader.Size = UDim2.new(1, 0, 0, 46)
+    mainHeader.Size = UDim2.new(1, 0, 0, 44)
     mainHeader.BackgroundTransparency = 1
     mainHeader.Active = true
     mainHeader.ZIndex = 8
     mainHeader.Parent = mainCard
 
-    -- Always-visible Inline Search / Run Command Bar on the Left
     local globalSearchWrap = Instance.new("Frame")
     globalSearchWrap.Name = "GlobalSearchWrap"
-    globalSearchWrap.Size = UDim2.new(1, isMobileDevice and -182 or -224, 0, 30)
-    globalSearchWrap.Position = UDim2.new(0, 14, 0.5, -15)
-    globalSearchWrap.BackgroundColor3 = Color3.fromRGB(22, 14, 28)
-    globalSearchWrap.BackgroundTransparency = 0.28
+    globalSearchWrap.Size = UDim2.new(1, isMobileDevice and -170 or -196, 0, 28)
+    globalSearchWrap.Position = UDim2.new(0, 12, 0.5, -14)
+    globalSearchWrap.BackgroundTransparency = 1
     globalSearchWrap.BorderSizePixel = 0
     globalSearchWrap.Visible = true
     globalSearchWrap.ZIndex = 9
     globalSearchWrap.Parent = mainHeader
-    Instance.new("UICorner", globalSearchWrap).CornerRadius = UDim.new(1, 0)
     do
-        local gswStroke = Instance.new("UIStroke")
-        gswStroke.Color = Color3.fromRGB(255, 255, 255)
-        gswStroke.Thickness = 1
-        gswStroke.Transparency = 0.90
-        gswStroke.Parent = globalSearchWrap
-
         local searchGlyph = Instance.new("TextLabel")
-        searchGlyph.Size = UDim2.new(0, 22, 1, 0)
-        searchGlyph.Position = UDim2.new(0, 8, 0, 0)
+        searchGlyph.Size = UDim2.new(0, 20, 1, 0)
+        searchGlyph.Position = UDim2.new(0, 2, 0, 0)
         searchGlyph.BackgroundTransparency = 1
         searchGlyph.Text = "🔍"
         searchGlyph.TextColor3 = T.Muted
@@ -44036,10 +43233,10 @@ local function buildMainUI()
 
     local globalSearchBox = Instance.new("TextBox")
     globalSearchBox.Name = "GlobalFeatureSearch"
-    globalSearchBox.Size = UDim2.new(1, -34, 1, 0)
-    globalSearchBox.Position = UDim2.new(0, 30, 0, 0)
+    globalSearchBox.Size = UDim2.new(1, -26, 1, 0)
+    globalSearchBox.Position = UDim2.new(0, 24, 0, 0)
     globalSearchBox.BackgroundTransparency = 1
-    globalSearchBox.PlaceholderText = "Search or run a command..."
+    globalSearchBox.PlaceholderText = "Search or run a command"
     globalSearchBox.Text = ""
     globalSearchBox.TextColor3 = T.Text
     globalSearchBox.PlaceholderColor3 = T.Muted
@@ -44053,8 +43250,8 @@ local function buildMainUI()
     -- Target Pill Button in Top Right (Matches "◎ No target •••" pill!)
     local targetPillBtn = Instance.new("TextButton")
     targetPillBtn.Name = "TargetStatusPill"
-    targetPillBtn.Size = UDim2.new(0, isMobileDevice and 92 or 118, 0, 28)
-    targetPillBtn.Position = UDim2.new(1, isMobileDevice and -162 or -196, 0.5, -14)
+    targetPillBtn.Size = UDim2.new(0, isMobileDevice and 82 or 98, 0, 28)
+    targetPillBtn.Position = UDim2.new(1, isMobileDevice and -152 or -176, 0.5, -14)
     targetPillBtn.BackgroundColor3 = Color3.fromRGB(24, 16, 30)
     targetPillBtn.BackgroundTransparency = 0.14
     targetPillBtn.Text = ""
@@ -44179,17 +43376,67 @@ local function buildMainUI()
     rightHeaderTitle.Parent = pageTitleStrip
 
     local rightHeaderSub = Instance.new("TextLabel")
-    rightHeaderSub.Size = UDim2.new(1, -138, 1, 0)
-    rightHeaderSub.Position = UDim2.new(0, 134, 0, 1)
+    rightHeaderSub.Size = UDim2.new(0, 1, 0, 1)
     rightHeaderSub.BackgroundTransparency = 1
-    rightHeaderSub.Text = "Dynamic height-adaptive welds, jerk troll, void throws & pins"
-    rightHeaderSub.TextColor3 = T.Muted
-    rightHeaderSub.Font = Enum.Font.Gotham
-    rightHeaderSub.TextSize = 10
-    rightHeaderSub.TextXAlignment = Enum.TextXAlignment.Left
-    rightHeaderSub.TextTruncate = Enum.TextTruncate.AtEnd
+    rightHeaderSub.Text = ""
+    rightHeaderSub.Visible = false
     rightHeaderSub.ZIndex = 8
     rightHeaderSub.Parent = pageTitleStrip
+
+    local subTabBar = Instance.new("Frame")
+    subTabBar.Name = "SectionSubTabBar"
+    subTabBar.AnchorPoint = Vector2.new(1, 0.5)
+    subTabBar.Size = UDim2.new(1, -120, 0, 24)
+    subTabBar.Position = UDim2.new(1, 0, 0.5, 0)
+    subTabBar.BackgroundTransparency = 1
+    subTabBar.ZIndex = 9
+    subTabBar.Parent = pageTitleStrip
+    local subTabLayout = Instance.new("UIListLayout", subTabBar)
+    subTabLayout.FillDirection = Enum.FillDirection.Horizontal
+    subTabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+    subTabLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+    subTabLayout.Padding = UDim.new(0, 4)
+    subTabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    -- Systematic grouped sections (matches reference sidebar + top sub-tab pills)
+    local SECTION_GROUPS = {
+        { key = "Home",      primary = "General",          title = "Home",      tabs = {} },
+        { key = "Animate",   primary = "Coca Reanim",      title = "Animate",   tabs = {
+            { label = "Reanim", cat = "Coca Reanim" },
+            { label = "Packs",  cat = "Animation Library" },
+            { label = "Emotes", cat = "Emotes" },
+            { label = "Copy",   cat = "Animation Copy" },
+        }},
+        { key = "Players",   primary = "Target",           title = "Players",   tabs = {
+            { label = "Target", cat = "Target" },
+            { label = "Weld",   cat = "Weld & Troll" },
+            { label = "Sky",    cat = "Coca Sky Destroyer" },
+            { label = "Chat",   cat = "Coco Chat Spam" },
+        }},
+        { key = "Character", primary = "Performance",      title = "Character", tabs = {
+            { label = "Movement", cat = "Performance" },
+            { label = "Anti",     cat = "Privacy" },
+        }},
+        { key = "Music",     primary = "Spotify",          title = "Music",     tabs = {
+            { label = "Spotify", cat = "Spotify" },
+            { label = "Loud",    cat = "One Click Loud" },
+        }},
+        { key = "Visuals",   primary = "Shaders",          title = "Visuals",   tabs = {
+            { label = "Shaders", cat = "Shaders" },
+            { label = "Themes",  cat = "Appearance" },
+        }},
+        { key = "Settings",  primary = "Keybinds & Tools", title = "Settings",  tabs = {} },
+        { key = "Owner",     primary = "Admin Panel",      title = "Owner",     tabs = {} },
+    }
+    local CAT_TO_GROUP = {}
+    local PRIMARY_CAT_LABEL = {}
+    for _, grp in ipairs(SECTION_GROUPS) do
+        CAT_TO_GROUP[grp.primary] = grp
+        PRIMARY_CAT_LABEL[grp.primary] = grp.key
+        for _, tb in ipairs(grp.tabs) do
+            CAT_TO_GROUP[tb.cat] = grp
+        end
+    end
 
     -- Compatibility QuickTabBar (hidden cleanly in unified sidebar mode)
     local quickTabBar = Instance.new("Frame")
@@ -44209,31 +43456,28 @@ local function buildMainUI()
     }
     local quickTabBtns = {}
 
-    -- Pages Container (cleanly framed between PageTitleStrip and Bottom Status Bar!)
     local pagesContainer = Instance.new("Frame")
     pagesContainer.Name = "PagesContainer"
-    pagesContainer.Size = UDim2.new(1, 0, 1, -112)
-    pagesContainer.Position = UDim2.new(0, 0, 0, 76)
+    pagesContainer.Size = UDim2.new(1, 0, 1, -110)
+    pagesContainer.Position = UDim2.new(0, 0, 0, 74)
     pagesContainer.BackgroundTransparency = 1
     pagesContainer.ClipsDescendants = true
     pagesContainer.ZIndex = 7
     pagesContainer.Parent = mainCard
 
-    -- Sleek Integrated Bottom Status Bar (Matches "1 running  ⏻ All off  👥 58 online  |  ♪ Status"!)
     local bottomStatusBar = Instance.new("Frame")
     bottomStatusBar.Name = "BottomStatusBar"
     bottomStatusBar.Size = UDim2.new(1, 0, 0, 34)
     bottomStatusBar.Position = UDim2.new(0, 0, 1, -34)
-    bottomStatusBar.BackgroundColor3 = Color3.fromRGB(11, 7, 14)
-    bottomStatusBar.BackgroundTransparency = 0.14
+    bottomStatusBar.BackgroundTransparency = 1
     bottomStatusBar.BorderSizePixel = 0
     bottomStatusBar.ZIndex = 9
     bottomStatusBar.Parent = mainCard
 
     do
         local bsbLine = Instance.new("Frame")
-        bsbLine.Size = UDim2.new(1, 0, 0, 1)
-        bsbLine.Position = UDim2.new(0, 0, 0, 0)
+        bsbLine.Size = UDim2.new(1, -28, 0, 1)
+        bsbLine.Position = UDim2.new(0, 14, 0, 0)
         bsbLine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         bsbLine.BackgroundTransparency = 0.91
         bsbLine.BorderSizePixel = 0
@@ -44336,6 +43580,7 @@ local function buildMainUI()
         catCard.Visible = UI.sidebarVisible
         catShadow.Visible = UI.sidebarVisible and UI.open
         if UI.sidebarVisible then
+            catCard.Position = UDim2.new(0, 0, 0, 0)
             catCard.Size = UDim2.new(0, sideW, 1, 0)
             catShadow.Size = UDim2.new(0, sideW + 10, 1, 10)
         end
@@ -44608,27 +43853,61 @@ local function buildMainUI()
             end
         end
 
-        -- Sync Left Vertical Icon-Over-Label Rail Tiles (Matches Reference Sidebar!)
+        local activeGrp = CAT_TO_GROUP[catName]
+        if activeGrp then
+            rightHeaderTitle.Text = activeGrp.title
+        end
+
+        -- Rebuild top sub-tab pills for grouped sections (Animate, Players, Character, Music, Visuals)
+        for _, ch in ipairs(subTabBar:GetChildren()) do
+            if ch:IsA("TextButton") then ch:Destroy() end
+        end
+        if activeGrp and #activeGrp.tabs > 0 then
+            for idx, tb in ipairs(activeGrp.tabs) do
+                local isSubAct = (tb.cat == catName)
+                local sb = Instance.new("TextButton")
+                sb.Name = "SubTab_" .. tb.label
+                sb.Size = UDim2.new(0, 0, 0, 22)
+                sb.AutomaticSize = Enum.AutomaticSize.X
+                sb.BackgroundColor3 = isSubAct and Color3.fromRGB(58, 30, 62) or Color3.fromRGB(22, 13, 26)
+                sb.BackgroundTransparency = isSubAct and 0.10 or 0.60
+                sb.BorderSizePixel = 0
+                sb.Text = "  " .. tb.label .. "  "
+                sb.TextColor3 = isSubAct and Color3.new(1, 1, 1) or Color3.fromRGB(168, 154, 180)
+                sb.Font = isSubAct and Enum.Font.GothamBold or Enum.Font.GothamMedium
+                sb.TextSize = 10
+                sb.AutoButtonColor = false
+                sb.LayoutOrder = idx
+                sb.ZIndex = 10
+                sb.Parent = subTabBar
+                Instance.new("UICorner", sb).CornerRadius = UDim.new(0, 8)
+                local ss = Instance.new("UIStroke")
+                ss.Color = isSubAct and Color3.fromRGB(220, 180, 225) or Color3.fromRGB(255, 255, 255)
+                ss.Thickness = 1
+                ss.Transparency = isSubAct and 0.55 or 0.92
+                ss.Parent = sb
+                sb.MouseButton1Click:Connect(function()
+                    playClick()
+                    showCategory(tb.cat)
+                end)
+            end
+        end
+
+        -- Sync Left Sidebar Rail (highlight parent section of active sub-tab)
+        local activePrimary = activeGrp and activeGrp.primary or catName
         for name, rowInfo in pairs(UI.catRows) do
-            local isSel = (name == catName)
-            BtnColors[rowInfo.btn] = isSel and T.Active or T.BG
+            local isSel = (name == activePrimary)
+            BtnColors[rowInfo.btn] = isSel and Color3.fromRGB(52, 30, 56) or T.BG
             TweenService:Create(rowInfo.btn, TI_MED, {
-                BackgroundColor3 = isSel and T.Active or T.BG,
+                BackgroundColor3 = isSel and Color3.fromRGB(52, 30, 56) or T.BG,
                 BackgroundTransparency = isSel and 0.14 or 1,
             }):Play()
             TweenService:Create(rowInfo.stroke, TI_MED, {
-                Transparency = isSel and 0.36 or 1,
-                Color = isSel and T.Neon or T.Border,
+                Transparency = isSel and 0.45 or 1,
+                Color = isSel and Color3.fromRGB(205, 175, 210) or T.Border,
             }):Play()
-            if rowInfo.activeBar then
-                TweenService:Create(rowInfo.activeBar, TI_SPRING, {
-                    Size = isSel and UDim2.new(0, 3, 0, 20) or UDim2.new(0, 3, 0, 0),
-                    BackgroundTransparency = isSel and 0 or 1,
-                    BackgroundColor3 = T.Accent,
-                }):Play()
-            end
-            rowInfo.iconLbl.TextColor3 = isSel and Color3.new(1, 1, 1) or Color3.fromRGB(154, 140, 164)
-            rowInfo.titleLbl.TextColor3 = isSel and Color3.new(1, 1, 1) or Color3.fromRGB(148, 134, 158)
+            rowInfo.iconLbl.TextColor3 = isSel and Color3.new(1, 1, 1) or Color3.fromRGB(168, 152, 176)
+            rowInfo.titleLbl.TextColor3 = isSel and Color3.new(1, 1, 1) or Color3.fromRGB(158, 144, 168)
             rowInfo.titleLbl.Font = isSel and Enum.Font.GothamBold or Enum.Font.GothamMedium
         end
     end
@@ -44680,8 +43959,8 @@ local function buildMainUI()
 
         local rowBtn = Instance.new("TextButton")
         rowBtn.Name = "Cat_" .. catName
-        rowBtn.Size = UDim2.new(1, -6, 0, 48)
-        rowBtn.BackgroundColor3 = T.Active
+        rowBtn.Size = UDim2.new(1, -4, 0, 46)
+        rowBtn.BackgroundColor3 = Color3.fromRGB(48, 30, 52)
         rowBtn.BackgroundTransparency = 1
         rowBtn.BorderSizePixel = 0
         rowBtn.Text = ""
@@ -44690,12 +43969,14 @@ local function buildMainUI()
         rowBtn.ZIndex = 9
         if catName == "Admin Panel" then
             rowBtn.Visible = hasStaffBlockAccess(LP)
+        elseif not PRIMARY_CAT_LABEL[catName] then
+            rowBtn.Visible = false
         end
         rowBtn.Parent = catListScroll
         Instance.new("UICorner", rowBtn).CornerRadius = UDim.new(0, 12)
 
         local rStroke = Instance.new("UIStroke")
-        rStroke.Color = T.Neon
+        rStroke.Color = Color3.fromRGB(190, 160, 195)
         rStroke.Thickness = 1
         rStroke.Transparency = 1
         rStroke.Parent = rowBtn
@@ -44703,21 +43984,19 @@ local function buildMainUI()
         local activeBar = Instance.new("Frame")
         activeBar.Name = "ActiveBar"
         activeBar.AnchorPoint = Vector2.new(0, 0.5)
-        activeBar.Size = UDim2.new(0, 3, 0, 0)
-        activeBar.Position = UDim2.new(0, 1, 0.5, 0)
-        activeBar.BackgroundColor3 = T.Accent
+        activeBar.Size = UDim2.new(0, 0, 0, 0)
+        activeBar.Position = UDim2.new(0, 0, 0.5, 0)
         activeBar.BackgroundTransparency = 1
-        activeBar.BorderSizePixel = 0
+        activeBar.Visible = false
         activeBar.ZIndex = 11
         activeBar.Parent = rowBtn
-        Instance.new("UICorner", activeBar).CornerRadius = UDim.new(1, 0)
 
         local iconLbl = Instance.new("TextLabel")
-        iconLbl.Size = UDim2.new(1, 0, 0, 22)
-        iconLbl.Position = UDim2.new(0, 0, 0, 6)
+        iconLbl.Size = UDim2.new(1, 0, 0, 20)
+        iconLbl.Position = UDim2.new(0, 0, 0, 7)
         iconLbl.BackgroundTransparency = 1
         iconLbl.Text = iconGlyph or "•"
-        iconLbl.TextColor3 = Color3.fromRGB(154, 140, 164)
+        iconLbl.TextColor3 = Color3.fromRGB(168, 152, 176)
         iconLbl.Font = Enum.Font.GothamBold
         iconLbl.TextSize = 15
         iconLbl.ZIndex = 10
@@ -44725,12 +44004,12 @@ local function buildMainUI()
 
         local titleLbl = Instance.new("TextLabel")
         titleLbl.Size = UDim2.new(1, -6, 0, 13)
-        titleLbl.Position = UDim2.new(0, 3, 0, 30)
+        titleLbl.Position = UDim2.new(0, 3, 0, 28)
         titleLbl.BackgroundTransparency = 1
-        titleLbl.Text = cleanShort
-        titleLbl.TextColor3 = Color3.fromRGB(148, 134, 158)
+        titleLbl.Text = PRIMARY_CAT_LABEL[catName] or cleanShort
+        titleLbl.TextColor3 = Color3.fromRGB(158, 144, 168)
         titleLbl.Font = Enum.Font.GothamMedium
-        titleLbl.TextSize = 8.5
+        titleLbl.TextSize = 9
         titleLbl.TextXAlignment = Enum.TextXAlignment.Center
         titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
         titleLbl.ZIndex = 10
@@ -44814,117 +44093,171 @@ local function buildMainUI()
     end
 
     -- Section Header Label inside a Category Page (e.g. "Windows" in the reference screenshot)
+    local function pickTileGlyph(titleText)
+        local raw = tostring(titleText or "")
+        local low = raw:lower()
+        if low:find("speed") or low:find("dash") or low:find("turbo") then return "⚡"
+        elseif low:find("fly") or low:find("air") then return "✈"
+        elseif low:find("jump") then return "↑"
+        elseif low:find("noclip") or low:find("vanish") or low:find("ghost") then return "👻"
+        elseif low:find("rewind") or low:find("restore") then return "↺"
+        elseif low:find("anti") or low:find("shield") or low:find("defence") or low:find("guard") or low:find("void") or low:find("fling") then return "🛡"
+        elseif low:find("vc") or low:find("voice") or low:find("loud") or low:find("mic") or low:find("audio") or low:find("music") or low:find("spotify") then return "🎙"
+        elseif low:find("reanim") or low:find("anim") or low:find("emote") or low:find("dance") then return "🎬"
+        elseif low:find("target") or low:find("tp") or low:find("spot") or low:find("chase") then return "🎯"
+        elseif low:find("weld") or low:find("hug") or low:find("kiss") or low:find("pat") or low:find("sit") or low:find("hang") then return "⚡"
+        elseif low:find("shader") or low:find("sky") or low:find("weather") or low:find("theme") or low:find("nebula") then return "✨"
+        elseif low:find("key") or low:find("bind") or low:find("owner") or low:find("admin") then return "⚙"
+        end
+        return "•"
+    end
+
     local function createSectionTitle(parentPage, order, text)
         local wrap = Instance.new("Frame")
-        wrap.Size = UDim2.new(1, 0, 0, 20)
+        wrap.Size = UDim2.new(1, 0, 0, 22)
         wrap.BackgroundTransparency = 1
         wrap.LayoutOrder = order
         wrap.ZIndex = 7
         wrap.Parent = parentPage
 
         local l = Instance.new("TextLabel")
-        l.Size = UDim2.new(1, -8, 1, 0)
-        l.Position = UDim2.new(0, 4, 0, 2)
+        l.Size = UDim2.new(1, -4, 1, 0)
+        l.Position = UDim2.new(0, 2, 0, 3)
         l.BackgroundTransparency = 1
         l.Text = text
-        l.TextColor3 = Color3.fromRGB(218, 212, 232)
-        l.Font = Enum.Font.GothamBold
-        l.TextSize = 11
+        l.TextColor3 = Color3.fromRGB(184, 172, 198)
+        l.Font = Enum.Font.GothamSemibold
+        l.TextSize = 10.5
         l.TextXAlignment = Enum.TextXAlignment.Left
         l.ZIndex = 8
         l.Parent = wrap
         return l
     end
 
-    -- Rounded Inner Group Container (Matches the dark-plum grouped card in the screenshot!)
+    -- 2-column systematic glass tile grid (auto-falls back to vertical card for custom full-width widgets)
     local function createGroupCard(parentPage, order)
         local grp = Instance.new("Frame")
         grp.Name = "NovolineGroupCard"
         grp.Size = UDim2.new(1, 0, 0, 0)
         grp.AutomaticSize = Enum.AutomaticSize.Y
-        grp.BackgroundColor3 = T.Panel
-        grp.BackgroundTransparency = 0.14
+        grp.BackgroundColor3 = Color3.fromRGB(19, 11, 23)
+        grp.BackgroundTransparency = 1
         grp.BorderSizePixel = 0
         grp.LayoutOrder = order
         grp.ZIndex = 7
         grp.Parent = parentPage
-        Instance.new("UICorner", grp).CornerRadius = UDim.new(0, 13)
+        Instance.new("UICorner", grp).CornerRadius = UDim.new(0, 14)
 
         local st = Instance.new("UIStroke")
         st.Color = Color3.fromRGB(255, 255, 255)
         st.Thickness = 1
-        st.Transparency = 0.89
+        st.Transparency = 1
         st.Parent = grp
 
         local pad = Instance.new("UIPadding")
-        pad.PaddingTop = UDim.new(0, 2)
+        pad.PaddingTop = UDim.new(0, 0)
         pad.PaddingBottom = UDim.new(0, 2)
-        pad.PaddingLeft = UDim.new(0, 12)
-        pad.PaddingRight = UDim.new(0, 12)
+        pad.PaddingLeft = UDim.new(0, 0)
+        pad.PaddingRight = UDim.new(0, 0)
         pad.Parent = grp
 
-        local lst = Instance.new("UIListLayout")
-        lst.Padding = UDim.new(0, 0)
-        lst.SortOrder = Enum.SortOrder.LayoutOrder
-        lst.Parent = grp
+        local grid = Instance.new("UIGridLayout")
+        grid.Name = "TileGrid"
+        grid.CellSize = UDim2.new(0.5, -4, 0, 44)
+        grid.CellPadding = UDim2.new(0, 8, 0, 8)
+        grid.SortOrder = Enum.SortOrder.LayoutOrder
+        grid.Parent = grp
+
+        local switchedToList = false
+        local function switchToListLayout()
+            if switchedToList then return end
+            switchedToList = true
+            if grid and grid.Parent then grid:Destroy() end
+            grp.BackgroundTransparency = 0.16
+            st.Transparency = 0.90
+            pad.PaddingTop = UDim.new(0, 6)
+            pad.PaddingBottom = UDim.new(0, 6)
+            pad.PaddingLeft = UDim.new(0, 10)
+            pad.PaddingRight = UDim.new(0, 10)
+            local lst = Instance.new("UIListLayout")
+            lst.Padding = UDim.new(0, 6)
+            lst.SortOrder = Enum.SortOrder.LayoutOrder
+            lst.Parent = grp
+        end
+
+        grp.ChildAdded:Connect(function(ch)
+            if switchedToList then return end
+            if ch:IsA("UIStroke") or ch:IsA("UICorner") or ch:IsA("UIPadding") or ch:IsA("UILayout") then return end
+            if not ch:GetAttribute("IsTileRow") then
+                switchToListLayout()
+            end
+        end)
 
         return grp
     end
 
-    -- Base Row inside an Inner Group Card (with optional top 1px divider, Title, and Subtitle)
     local function createGroupRowBase(groupCard, order, titleText, subText, rightReservedWidth, rowHeight)
-        local h = rowHeight or (subText and subText ~= "" and 48 or 38)
         local row = Instance.new("Frame")
         row.Name = "Row_" .. tostring(order)
-        row.Size = UDim2.new(1, 0, 0, h)
-        row.BackgroundTransparency = 1
+        row:SetAttribute("IsTileRow", true)
+        row.Size = UDim2.new(1, 0, 0, 44)
+        row.BackgroundColor3 = Color3.fromRGB(20, 11, 24)
+        row.BackgroundTransparency = 0.14
+        row.BorderSizePixel = 0
         row.LayoutOrder = order
         row.ZIndex = 8
         row.Parent = groupCard
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 12)
 
-        if order > 1 then
-            local div = Instance.new("Frame")
-            div.Name = "RowDivider"
-            div.Size = UDim2.new(1, 0, 0, 1)
-            div.Position = UDim2.new(0, 0, 0, 0)
-            div.BackgroundColor3 = T.Divider
-            div.BackgroundTransparency = 0.25
-            div.BorderSizePixel = 0
-            div.ZIndex = 8
-            div.Parent = row
-        end
+        local tileStroke = Instance.new("UIStroke")
+        tileStroke.Color = Color3.fromRGB(255, 255, 255)
+        tileStroke.Thickness = 1
+        tileStroke.Transparency = 0.89
+        tileStroke.Parent = row
 
-        local rightPad = rightReservedWidth or 90
+        local iconBox = Instance.new("TextLabel")
+        iconBox.Name = "TileIcon"
+        iconBox.Size = UDim2.new(0, 26, 0, 26)
+        iconBox.Position = UDim2.new(0, 9, 0.5, -13)
+        iconBox.BackgroundColor3 = Color3.fromRGB(32, 20, 38)
+        iconBox.BackgroundTransparency = 0.18
+        iconBox.BorderSizePixel = 0
+        iconBox.Text = pickTileGlyph(titleText)
+        iconBox.TextColor3 = Color3.fromRGB(224, 214, 236)
+        iconBox.Font = Enum.Font.GothamBold
+        iconBox.TextSize = 12
+        iconBox.ZIndex = 9
+        iconBox.Parent = row
+        Instance.new("UICorner", iconBox).CornerRadius = UDim.new(0, 8)
+        local icStroke = Instance.new("UIStroke")
+        icStroke.Color = Color3.fromRGB(255, 255, 255)
+        icStroke.Thickness = 1
+        icStroke.Transparency = 0.90
+        icStroke.Parent = iconBox
+
+        local rightPad = (rightReservedWidth or 68) + 46
         local tLbl = Instance.new("TextLabel")
         tLbl.Name = "RowTitle"
-        tLbl.Size = UDim2.new(1, -rightPad, 0, 16)
-        tLbl.Position = UDim2.new(0, 0, 0, (subText and subText ~= "") and 8 or math.floor((h - 16) / 2))
+        tLbl.Size = UDim2.new(1, -rightPad, 0, 18)
+        tLbl.Position = UDim2.new(0, 42, 0.5, -9)
         tLbl.BackgroundTransparency = 1
         tLbl.Text = titleText
-        tLbl.TextColor3 = T.Text
-        tLbl.Font = Enum.Font.GothamBold
+        tLbl.TextColor3 = Color3.fromRGB(240, 234, 248)
+        tLbl.Font = Enum.Font.GothamSemibold
         tLbl.TextSize = 11
         tLbl.TextXAlignment = Enum.TextXAlignment.Left
         tLbl.TextTruncate = Enum.TextTruncate.AtEnd
         tLbl.ZIndex = 9
         tLbl.Parent = row
 
-        local sLbl = nil
-        if subText and subText ~= "" then
-            sLbl = Instance.new("TextLabel")
-            sLbl.Name = "RowSub"
-            sLbl.Size = UDim2.new(1, -rightPad, 0, 14)
-            sLbl.Position = UDim2.new(0, 0, 0, 25)
-            sLbl.BackgroundTransparency = 1
-            sLbl.Text = subText
-            sLbl.TextColor3 = T.Muted
-            sLbl.Font = Enum.Font.Gotham
-            sLbl.TextSize = 9
-            sLbl.TextXAlignment = Enum.TextXAlignment.Left
-            sLbl.TextTruncate = Enum.TextTruncate.AtEnd
-            sLbl.ZIndex = 9
-            sLbl.Parent = row
-        end
+        -- Hidden compatibility label for callers updating subLbl.Text
+        local sLbl = Instance.new("TextLabel")
+        sLbl.Name = "RowSub"
+        sLbl.Size = UDim2.new(0, 1, 0, 1)
+        sLbl.BackgroundTransparency = 1
+        sLbl.Text = subText or ""
+        sLbl.Visible = false
+        sLbl.Parent = row
 
         if not groupCard:GetAttribute("DynamicList") then
             table.insert(UI.searchableRows, {
@@ -44932,61 +44265,71 @@ local function buildMainUI()
                 searchText = (tostring(titleText or "") .. " " .. tostring(subText or "")):lower(),
             })
         end
-        return row, tLbl, sLbl
+        return row, tLbl, sLbl, tileStroke, iconBox
     end
 
-    -- 1. Novoline Animated Pill Switch Row (exact match to "Save windows" / "Auto-exec on teleport")
     local function createSwitchRow(groupCard, order, titleText, subText, initialValue, onToggle)
-        local row, tLbl, sLbl = createGroupRowBase(groupCard, order, titleText, subText, 58, 48)
+        local row, tLbl, sLbl, tileStroke, iconBox = createGroupRowBase(groupCard, order, titleText, subText, 50, 44)
 
         local track = Instance.new("TextButton")
         track.Name = "PillSwitch"
-        track.Size = UDim2.new(0, 42, 0, 22)
-        track.Position = UDim2.new(1, -42, 0.5, -11)
-        track.BackgroundColor3 = initialValue and T.Accent or T.SwitchOff
+        track.Size = UDim2.new(0, 38, 0, 20)
+        track.Position = UDim2.new(1, -46, 0.5, -10)
+        track.BackgroundColor3 = initialValue and Color3.fromRGB(255, 62, 150) or Color3.fromRGB(48, 36, 56)
         track.BorderSizePixel = 0
         track.Text = ""
         track.AutoButtonColor = false
-        track.ZIndex = 9
+        track.ZIndex = 10
         track.Parent = row
         Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
 
         local trStroke = Instance.new("UIStroke")
-        trStroke.Color = initialValue and T.Neon or T.Border
+        trStroke.Color = initialValue and Color3.fromRGB(255, 118, 186) or Color3.fromRGB(255, 255, 255)
         trStroke.Thickness = 1
-        trStroke.Transparency = initialValue and 0.35 or 0.45
+        trStroke.Transparency = initialValue and 0.38 or 0.90
         trStroke.Parent = track
 
         local knob = Instance.new("Frame")
         knob.Name = "Knob"
-        knob.Size = UDim2.new(0, 16, 0, 16)
-        knob.Position = initialValue and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
-        knob.BackgroundColor3 = initialValue and Color3.new(1, 1, 1) or T.KnobOff
+        knob.Size = UDim2.new(0, 14, 0, 14)
+        knob.Position = initialValue and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+        knob.BackgroundColor3 = initialValue and Color3.new(1, 1, 1) or Color3.fromRGB(168, 156, 182)
         knob.BorderSizePixel = 0
-        knob.ZIndex = 10
+        knob.ZIndex = 11
         knob.Parent = track
         Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
         local state = initialValue and true or false
         local function setSwitchVisual(newState, instant)
             state = newState and true or false
-            local targetTrackCol = state and T.Accent or T.SwitchOff
-            local targetStrokeCol = state and T.Neon or T.Border
-            local targetKnobPos = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
-            local targetKnobCol = state and Color3.new(1, 1, 1) or T.KnobOff
+            local targetTrackCol = state and Color3.fromRGB(255, 62, 150) or Color3.fromRGB(48, 36, 56)
+            local targetStrokeCol = state and Color3.fromRGB(255, 118, 186) or Color3.fromRGB(255, 255, 255)
+            local targetKnobPos = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+            local targetKnobCol = state and Color3.new(1, 1, 1) or Color3.fromRGB(168, 156, 182)
+            local targetTileBg = state and Color3.fromRGB(52, 18, 42) or Color3.fromRGB(20, 11, 24)
+            local targetTileStroke = state and Color3.fromRGB(255, 76, 162) or Color3.fromRGB(255, 255, 255)
+            local targetIconBg = state and Color3.fromRGB(108, 28, 72) or Color3.fromRGB(32, 20, 38)
             if instant then
                 track.BackgroundColor3 = targetTrackCol
                 trStroke.Color = targetStrokeCol
-                trStroke.Transparency = state and 0.35 or 0.45
+                trStroke.Transparency = state and 0.38 or 0.90
                 knob.Position = targetKnobPos
                 knob.BackgroundColor3 = targetKnobCol
+                row.BackgroundColor3 = targetTileBg
+                tileStroke.Color = targetTileStroke
+                tileStroke.Transparency = state and 0.46 or 0.89
+                iconBox.BackgroundColor3 = targetIconBg
             else
-                local ti = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+                local ti = TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
                 TweenService:Create(track, ti, { BackgroundColor3 = targetTrackCol }):Play()
-                TweenService:Create(trStroke, ti, { Color = targetStrokeCol, Transparency = state and 0.35 or 0.45 }):Play()
+                TweenService:Create(trStroke, ti, { Color = targetStrokeCol, Transparency = state and 0.38 or 0.90 }):Play()
                 TweenService:Create(knob, ti, { Position = targetKnobPos, BackgroundColor3 = targetKnobCol }):Play()
+                TweenService:Create(row, ti, { BackgroundColor3 = targetTileBg }):Play()
+                TweenService:Create(tileStroke, ti, { Color = targetTileStroke, Transparency = state and 0.46 or 0.89 }):Play()
+                TweenService:Create(iconBox, ti, { BackgroundColor3 = targetIconBg }):Play()
             end
         end
+        setSwitchVisual(state, true)
 
         track.MouseButton1Click:Connect(function()
             playClick()
@@ -45008,56 +44351,57 @@ local function buildMainUI()
         }
     end
 
-    -- 2. Novoline Pill Action + Optional Circular Pin/Target Row (matches "UGC Emotes [Open] [⦿]" & "Restore all [Restore]")
     local function createActionRow(groupCard, order, titleText, subText, btnLabel, onActionClick, onCircleClick, circleInitialGlyph)
         local hasCircle = (onCircleClick ~= nil)
-        local rightW = hasCircle and 106 or 76
-        local row, tLbl, sLbl = createGroupRowBase(groupCard, order, titleText, subText, rightW, 48)
+        local rightW = hasCircle and 82 or 54
+        local row, tLbl, sLbl = createGroupRowBase(groupCard, order, titleText, subText, rightW, 44)
 
         local pillBtn = Instance.new("TextButton")
         pillBtn.Name = "ActionPill"
-        pillBtn.Size = UDim2.new(0, 64, 0, 26)
-        pillBtn.Position = UDim2.new(1, hasCircle and -98 or -64, 0.5, -13)
-        pillBtn.BackgroundColor3 = T.BG2
+        pillBtn.Size = UDim2.new(0, 44, 0, 24)
+        pillBtn.Position = UDim2.new(1, hasCircle and -78 or -52, 0.5, -12)
+        pillBtn.BackgroundColor3 = Color3.fromRGB(32, 20, 38)
+        pillBtn.BackgroundTransparency = 0.14
         pillBtn.BorderSizePixel = 0
-        pillBtn.Text = btnLabel or "Open"
-        pillBtn.TextColor3 = T.Text
-        pillBtn.Font = Enum.Font.GothamBold
-        pillBtn.TextSize = 10
+        pillBtn.Text = btnLabel or "▶"
+        pillBtn.TextColor3 = Color3.fromRGB(238, 232, 246)
+        pillBtn.Font = Enum.Font.GothamSemibold
+        pillBtn.TextSize = 9.5
         pillBtn.AutoButtonColor = false
-        pillBtn.ZIndex = 9
+        pillBtn.ZIndex = 10
         pillBtn.Parent = row
-        Instance.new("UICorner", pillBtn).CornerRadius = UDim.new(1, 0)
-        styleBtn(pillBtn, T.BG2, 0.12)
+        Instance.new("UICorner", pillBtn).CornerRadius = UDim.new(0, 8)
+        styleBtn(pillBtn, Color3.fromRGB(32, 20, 38), 0.14)
 
         local pStroke = Instance.new("UIStroke")
-        pStroke.Color = T.Border
-        pStroke.Thickness = 1.1
-        pStroke.Transparency = 0.25
+        pStroke.Color = Color3.fromRGB(255, 255, 255)
+        pStroke.Thickness = 1
+        pStroke.Transparency = 0.88
         pStroke.Parent = pillBtn
 
         local circleBtn, cStroke = nil, nil
         if hasCircle then
             circleBtn = Instance.new("TextButton")
             circleBtn.Name = "CirclePinBtn"
-            circleBtn.Size = UDim2.new(0, 26, 0, 26)
-            circleBtn.Position = UDim2.new(1, -26, 0.5, -13)
-            circleBtn.BackgroundColor3 = T.BG2
+            circleBtn.Size = UDim2.new(0, 24, 0, 24)
+            circleBtn.Position = UDim2.new(1, -30, 0.5, -12)
+            circleBtn.BackgroundColor3 = Color3.fromRGB(32, 20, 38)
+            circleBtn.BackgroundTransparency = 0.14
             circleBtn.BorderSizePixel = 0
             circleBtn.Text = circleInitialGlyph or "⦿"
-            circleBtn.TextColor3 = T.Text
+            circleBtn.TextColor3 = Color3.fromRGB(218, 208, 232)
             circleBtn.Font = Enum.Font.GothamBold
-            circleBtn.TextSize = 11
+            circleBtn.TextSize = 10.5
             circleBtn.AutoButtonColor = false
-            circleBtn.ZIndex = 9
+            circleBtn.ZIndex = 10
             circleBtn.Parent = row
             Instance.new("UICorner", circleBtn).CornerRadius = UDim.new(1, 0)
-            styleBtn(circleBtn, T.BG2, 0.12)
+            styleBtn(circleBtn, Color3.fromRGB(32, 20, 38), 0.14)
 
             cStroke = Instance.new("UIStroke")
-            cStroke.Color = T.Border
-            cStroke.Thickness = 1.1
-            cStroke.Transparency = 0.25
+            cStroke.Color = Color3.fromRGB(255, 255, 255)
+            cStroke.Thickness = 1
+            cStroke.Transparency = 0.88
             cStroke.Parent = circleBtn
 
             circleBtn.MouseButton1Click:Connect(function()
@@ -45295,8 +44639,7 @@ local function buildMainUI()
         end
     end
 
-    -- Make default category ready so right card is never blank when opened
-    showCategory("Weld & Troll")
+    showCategory("General")
 
     -- Forward declarations for cross-category synchronization
     local refreshCard
@@ -45962,6 +45305,496 @@ task.wait()
     -- CATEGORY 1: GENERAL (Matches the 2nd Image's "General" + "Windows" Panel!)
     -- ----------------------------------------------------------------------------
     do
+        -- Character Avatar Studio Card (Live 3D ViewportFrame + 6 Pill Toggles + WalkSpeed Slider + Saved Spot)
+        do
+            local savedSpotCF = nil
+            local heroCard = Instance.new("Frame")
+            heroCard.Name = "CharacterStudioHero"
+            heroCard.Size = UDim2.new(1, 0, 0, isMobileDevice and 206 or 224)
+            heroCard.BackgroundColor3 = Color3.fromRGB(18, 10, 22)
+            heroCard.BackgroundTransparency = 0.14
+            heroCard.BorderSizePixel = 0
+            heroCard.LayoutOrder = 0
+            heroCard.ZIndex = 7
+            heroCard.Parent = genPage
+            Instance.new("UICorner", heroCard).CornerRadius = UDim.new(0, 16)
+
+            local heroStroke = Instance.new("UIStroke")
+            heroStroke.Color = Color3.fromRGB(255, 255, 255)
+            heroStroke.Thickness = 1
+            heroStroke.Transparency = 0.89
+            heroStroke.Parent = heroCard
+
+            local heroGrad = Instance.new("UIGradient")
+            heroGrad.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0.0, Color3.fromRGB(22, 11, 25)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(46, 16, 38)),
+                ColorSequenceKeypoint.new(1.0, Color3.fromRGB(20, 10, 24)),
+            })
+            heroGrad.Rotation = 15
+            heroGrad.Parent = heroCard
+
+            -- Center Live 3D Avatar Viewport
+            local vpFrame = Instance.new("ViewportFrame")
+            vpFrame.Name = "LiveAvatarViewport"
+            vpFrame.AnchorPoint = Vector2.new(0.5, 0)
+            vpFrame.Size = UDim2.new(0.32, 0, 0, isMobileDevice and 136 or 152)
+            vpFrame.Position = UDim2.new(0.5, 0, 0, 8)
+            vpFrame.BackgroundTransparency = 1
+            vpFrame.Ambient = Color3.fromRGB(185, 175, 200)
+            vpFrame.LightColor = Color3.fromRGB(255, 235, 248)
+            vpFrame.LightDirection = Vector3.new(-0.5, -0.8, -1)
+            vpFrame.ZIndex = 8
+            vpFrame.Parent = heroCard
+
+            local worldModel = Instance.new("WorldModel")
+            worldModel.Parent = vpFrame
+
+            local vpCam = Instance.new("Camera")
+            vpCam.FieldOfView = 34
+            vpCam.Parent = vpFrame
+            vpFrame.CurrentCamera = vpCam
+
+            local avatarAngle = 0
+            local avatarDragging = false
+            local avatarDragX = 0
+            local previewPivot = CFrame.new()
+            local previewRig = nil
+
+            local function rebuildAvatarPreview()
+                if previewRig then
+                    pcall(function() previewRig:Destroy() end)
+                    previewRig = nil
+                end
+                local ch = LP.Character
+                if not ch then return end
+                local prevArch = ch.Archivable
+                pcall(function() ch.Archivable = true end)
+                local okC, clone = pcall(function() return ch:Clone() end)
+                pcall(function() ch.Archivable = prevArch end)
+                if not okC or not clone then return end
+
+                for _, d in ipairs(clone:GetDescendants()) do
+                    if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Sound") or d:IsA("ForceField") then
+                        d:Destroy()
+                    elseif d:IsA("BasePart") then
+                        d.Anchored = true
+                        d.CanCollide = false
+                    elseif d:IsA("Humanoid") then
+                        d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+                    end
+                end
+                clone.Parent = worldModel
+                local root = clone:FindFirstChild("HumanoidRootPart") or clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
+                if root then
+                    clone.PrimaryPart = root
+                    clone:PivotTo(CFrame.new(0, 0, 0))
+                    previewPivot = CFrame.new(0, 0, 0)
+                    previewRig = clone
+                    vpCam.CFrame = CFrame.lookAt(Vector3.new(0, 0.55, -6.6), Vector3.new(0, 0.25, 0))
+                else
+                    clone:Destroy()
+                end
+            end
+
+            vpFrame.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    avatarDragging = true
+                    avatarDragX = inp.Position.X
+                end
+            end)
+            UIS.InputEnded:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    avatarDragging = false
+                end
+            end)
+            UIS.InputChanged:Connect(function(inp)
+                if avatarDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                    local dx = inp.Position.X - avatarDragX
+                    avatarDragX = inp.Position.X
+                    avatarAngle = avatarAngle + dx * 0.015
+                end
+            end)
+
+            task.delay(0.6, rebuildAvatarPreview)
+            LP.CharacterAdded:Connect(function()
+                task.delay(0.8, rebuildAvatarPreview)
+            end)
+            local lastVpTick = 0
+            local vpSpinConn
+            vpSpinConn = RunService.Heartbeat:Connect(function(dt)
+                if _G.__COCO_SESSION_ID ~= _COCO_SESSION_ID then
+                    if vpSpinConn then pcall(function() vpSpinConn:Disconnect() end) end
+                    return
+                end
+                if not UI.open or not genPage.Visible or not previewRig or not previewRig.Parent then return end
+                local now = os.clock()
+                local minInterval = avatarDragging and 0.033 or 0.085
+                if now - lastVpTick < minInterval then return end
+                local stepDt = now - lastVpTick
+                lastVpTick = now
+                if not avatarDragging then
+                    avatarAngle = avatarAngle + math.min(stepDt, 0.2) * 0.35
+                end
+                local r = 6.6
+                vpCam.CFrame = CFrame.lookAt(
+                    Vector3.new(math.sin(avatarAngle) * r, 0.55, -math.cos(avatarAngle) * r),
+                    Vector3.new(0, 0.25, 0)
+                )
+            end)
+
+            -- Helper to build clean pill toggle buttons flanking the 3D avatar
+            local pillUpdaters = {}
+            local function makeHeroPill(parentCol, order, labelText, iconText, getState, onClick)
+                local btn = Instance.new("TextButton")
+                btn.Name = "HeroPill_" .. labelText
+                btn.Size = UDim2.new(1, 0, 0, isMobileDevice and 34 or 38)
+                btn.BackgroundColor3 = Color3.fromRGB(20, 12, 24)
+                btn.BackgroundTransparency = 0.16
+                btn.BorderSizePixel = 0
+                btn.Text = ""
+                btn.AutoButtonColor = false
+                btn.LayoutOrder = order
+                btn.ZIndex = 9
+                btn.Parent = parentCol
+                Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
+
+                local st = Instance.new("UIStroke")
+                st.Color = Color3.fromRGB(255, 255, 255)
+                st.Thickness = 1
+                st.Transparency = 0.88
+                st.Parent = btn
+
+                local lbl = Instance.new("TextLabel")
+                lbl.Size = UDim2.new(1, -38, 1, 0)
+                lbl.Position = UDim2.new(0, 14, 0, 0)
+                lbl.BackgroundTransparency = 1
+                lbl.Text = labelText
+                lbl.TextColor3 = Color3.fromRGB(238, 232, 246)
+                lbl.Font = Enum.Font.GothamSemibold
+                lbl.TextSize = isMobileDevice and 10 or 11
+                lbl.TextXAlignment = Enum.TextXAlignment.Left
+                lbl.TextTruncate = Enum.TextTruncate.AtEnd
+                lbl.ZIndex = 10
+                lbl.Parent = btn
+
+                local ic = Instance.new("TextLabel")
+                ic.Size = UDim2.new(0, 22, 1, 0)
+                ic.Position = UDim2.new(1, -30, 0, 0)
+                ic.BackgroundTransparency = 1
+                ic.Text = iconText
+                ic.TextColor3 = Color3.fromRGB(224, 214, 236)
+                ic.Font = Enum.Font.GothamBold
+                ic.TextSize = 12
+                ic.ZIndex = 10
+                ic.Parent = btn
+
+                local function syncVis()
+                    local on = getState() and true or false
+                    btn.BackgroundColor3 = on and Color3.fromRGB(132, 34, 86) or Color3.fromRGB(20, 12, 24)
+                    btn.BackgroundTransparency = on and 0.10 or 0.18
+                    st.Color = on and Color3.fromRGB(255, 92, 174) or Color3.fromRGB(255, 255, 255)
+                    st.Transparency = on and 0.42 or 0.88
+                end
+                syncVis()
+                table.insert(pillUpdaters, syncVis)
+
+                btn.MouseButton1Click:Connect(function()
+                    playClick()
+                    pcall(onClick)
+                    for _, fn in ipairs(pillUpdaters) do pcall(fn) end
+                end)
+                return btn
+            end
+
+            local leftCol = Instance.new("Frame")
+            leftCol.Size = UDim2.new(0.32, 0, 0, isMobileDevice and 120 or 134)
+            leftCol.Position = UDim2.new(0, 14, 0, 14)
+            leftCol.BackgroundTransparency = 1
+            leftCol.ZIndex = 8
+            leftCol.Parent = heroCard
+            local lList = Instance.new("UIListLayout", leftCol)
+            lList.Padding = UDim.new(0, 8)
+            lList.SortOrder = Enum.SortOrder.LayoutOrder
+
+            local rightCol = Instance.new("Frame")
+            rightCol.Size = UDim2.new(0.32, 0, 0, isMobileDevice and 120 or 134)
+            rightCol.Position = UDim2.new(1, -14, 0, 14)
+            rightCol.AnchorPoint = Vector2.new(1, 0)
+            rightCol.BackgroundTransparency = 1
+            rightCol.ZIndex = 8
+            rightCol.Parent = heroCard
+            local rList = Instance.new("UIListLayout", rightCol)
+            rList.Padding = UDim.new(0, 8)
+            rList.SortOrder = Enum.SortOrder.LayoutOrder
+
+            makeHeroPill(leftCol, 1, "Walk speed", "⚡", function() return moveState and moveState.speed end, function()
+                if moveState and moveState.toggleSpeed then
+                    moveState.toggleSpeed()
+                else
+                    local ch = LP.Character
+                    local h = ch and ch:FindFirstChildOfClass("Humanoid")
+                    if h then h.WalkSpeed = (h.WalkSpeed > 20) and 16 or 40 end
+                end
+            end)
+
+            makeHeroPill(leftCol, 2, "Jump power", "↑", function() return moveState and moveState.jump end, function()
+                if moveState then
+                    moveState.jump = not moveState.jump
+                    local ch = LP.Character
+                    local h = ch and ch:FindFirstChildOfClass("Humanoid")
+                    if h then
+                        h.UseJumpPower = true
+                        h.JumpPower = moveState.jump and 85 or 50
+                    end
+                end
+            end)
+
+            makeHeroPill(leftCol, 3, "Infinite jump", "↻", function() return moveState and moveState.infiniteJump end, function()
+                if moveState then
+                    moveState.infiniteJump = not moveState.infiniteJump
+                    if moveState.infiniteJump then
+                        if moveState.jumpConn then moveState.jumpConn:Disconnect() end
+                        moveState.jumpConn = UIS.JumpRequest:Connect(function()
+                            if not moveState.infiniteJump or moveState.fly then return end
+                            local ch = LP.Character
+                            local h = ch and ch:FindFirstChildOfClass("Humanoid")
+                            local rt = ch and ch:FindFirstChild("HumanoidRootPart")
+                            if h and h.Health > 0 and rt then
+                                rt.AssemblyLinearVelocity = Vector3.new(rt.AssemblyLinearVelocity.X, 55, rt.AssemblyLinearVelocity.Z)
+                                h:ChangeState(Enum.HumanoidStateType.Jumping)
+                            end
+                        end)
+                    elseif moveState.jumpConn then
+                        moveState.jumpConn:Disconnect()
+                        moveState.jumpConn = nil
+                    end
+                end
+            end)
+
+            makeHeroPill(rightCol, 1, "Fly", "✈", function() return moveState and moveState.fly end, function()
+                if togglePresetOrAction then togglePresetOrAction("fly") end
+            end)
+
+            makeHeroPill(rightCol, 2, "Noclip", "👻", function() return moveState and moveState.noclip end, function()
+                if moveState then
+                    moveState.noclip = not moveState.noclip
+                    if moveState.noclip then
+                        if moveState.noclipConn then moveState.noclipConn:Disconnect() end
+                        moveState.noclipConn = RunService.Stepped:Connect(function()
+                            if not moveState.noclip then return end
+                            local ch = LP.Character
+                            if not ch then return end
+                            for _, p in ipairs(ch:GetDescendants()) do
+                                if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
+                            end
+                        end)
+                    elseif moveState.noclipConn then
+                        moveState.noclipConn:Disconnect()
+                        moveState.noclipConn = nil
+                    end
+                end
+            end)
+
+            makeHeroPill(rightCol, 3, "Anti VC", "🎙", function() return _AS and _AS.vc end, function()
+                if _AS and _AS.vcStart then _AS.vcStart(false) end
+            end)
+
+            -- Bottom Walk Speed Slider Pill
+            local sliderWrap = Instance.new("Frame")
+            sliderWrap.Name = "WalkSpeedSliderPill"
+            sliderWrap.Size = UDim2.new(1, -28, 0, 36)
+            sliderWrap.Position = UDim2.new(0, 14, 1, -48)
+            sliderWrap.BackgroundColor3 = Color3.fromRGB(16, 10, 20)
+            sliderWrap.BackgroundTransparency = 0.18
+            sliderWrap.BorderSizePixel = 0
+            sliderWrap.ZIndex = 9
+            sliderWrap.Parent = heroCard
+            Instance.new("UICorner", sliderWrap).CornerRadius = UDim.new(1, 0)
+            local swStroke = Instance.new("UIStroke")
+            swStroke.Color = Color3.fromRGB(255, 255, 255)
+            swStroke.Thickness = 1
+            swStroke.Transparency = 0.89
+            swStroke.Parent = sliderWrap
+
+            local swLbl = Instance.new("TextLabel")
+            swLbl.Size = UDim2.new(0, 74, 1, 0)
+            swLbl.Position = UDim2.new(0, 14, 0, 0)
+            swLbl.BackgroundTransparency = 1
+            swLbl.Text = "Walk speed"
+            swLbl.TextColor3 = Color3.fromRGB(178, 166, 192)
+            swLbl.Font = Enum.Font.GothamMedium
+            swLbl.TextSize = 10.5
+            swLbl.TextXAlignment = Enum.TextXAlignment.Left
+            swLbl.ZIndex = 10
+            swLbl.Parent = sliderWrap
+
+            local swValLbl = Instance.new("TextLabel")
+            swValLbl.Size = UDim2.new(0, 34, 1, 0)
+            swValLbl.Position = UDim2.new(1, -44, 0, 0)
+            swValLbl.BackgroundTransparency = 1
+            swValLbl.Text = "16"
+            swValLbl.TextColor3 = Color3.fromRGB(242, 236, 250)
+            swValLbl.Font = Enum.Font.GothamBold
+            swValLbl.TextSize = 11
+            swValLbl.TextXAlignment = Enum.TextXAlignment.Right
+            swValLbl.ZIndex = 10
+            swValLbl.Parent = sliderWrap
+
+            local trackBtn = Instance.new("TextButton")
+            trackBtn.Size = UDim2.new(1, -144, 0, 16)
+            trackBtn.Position = UDim2.new(0, 92, 0.5, -8)
+            trackBtn.BackgroundTransparency = 1
+            trackBtn.Text = ""
+            trackBtn.AutoButtonColor = false
+            trackBtn.ZIndex = 10
+            trackBtn.Parent = sliderWrap
+
+            local trackBg = Instance.new("Frame")
+            trackBg.Size = UDim2.new(1, 0, 0, 5)
+            trackBg.Position = UDim2.new(0, 0, 0.5, -2.5)
+            trackBg.BackgroundColor3 = Color3.fromRGB(48, 36, 56)
+            trackBg.BorderSizePixel = 0
+            trackBg.ZIndex = 10
+            trackBg.Parent = trackBtn
+            Instance.new("UICorner", trackBg).CornerRadius = UDim.new(1, 0)
+
+            local trackFill = Instance.new("Frame")
+            trackFill.Size = UDim2.new(0, 0, 1, 0)
+            trackFill.BackgroundColor3 = Color3.fromRGB(218, 62, 136)
+            trackFill.BorderSizePixel = 0
+            trackFill.ZIndex = 11
+            trackFill.Parent = trackBg
+            Instance.new("UICorner", trackFill).CornerRadius = UDim.new(1, 0)
+
+            local trackKnob = Instance.new("Frame")
+            trackKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+            trackKnob.Size = UDim2.new(0, 13, 0, 13)
+            trackKnob.Position = UDim2.new(0, 0, 0.5, 0)
+            trackKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            trackKnob.BorderSizePixel = 0
+            trackKnob.ZIndex = 12
+            trackKnob.Parent = trackBg
+            Instance.new("UICorner", trackKnob).CornerRadius = UDim.new(1, 0)
+
+            local sliderDragging = false
+            local function setSliderFromX(absX)
+                local rel = math.clamp((absX - trackBg.AbsolutePosition.X) / math.max(1, trackBg.AbsoluteSize.X), 0, 1)
+                local spd = math.floor(16 + rel * (150 - 16) + 0.5)
+                trackFill.Size = UDim2.new(rel, 0, 1, 0)
+                trackKnob.Position = UDim2.new(rel, 0, 0.5, 0)
+                swValLbl.Text = tostring(spd)
+                local ch = LP.Character
+                local h = ch and ch:FindFirstChildOfClass("Humanoid")
+                if h then h.WalkSpeed = spd end
+            end
+
+            trackBtn.InputBegan:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    sliderDragging = true
+                    setSliderFromX(inp.Position.X)
+                end
+            end)
+            UIS.InputEnded:Connect(function(inp)
+                if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+                    sliderDragging = false
+                end
+            end)
+            UIS.InputChanged:Connect(function(inp)
+                if sliderDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+                    setSliderFromX(inp.Position.X)
+                end
+            end)
+
+            -- Saved Spot Bar right below Hero Card
+            local spotCard = Instance.new("Frame")
+            spotCard.Name = "SavedSpotCard"
+            spotCard.Size = UDim2.new(1, 0, 0, 48)
+            spotCard.BackgroundColor3 = Color3.fromRGB(18, 10, 22)
+            spotCard.BackgroundTransparency = 0.16
+            spotCard.BorderSizePixel = 0
+            spotCard.LayoutOrder = 0
+            spotCard.ZIndex = 7
+            spotCard.Parent = genPage
+            Instance.new("UICorner", spotCard).CornerRadius = UDim.new(0, 14)
+            local spotStroke = Instance.new("UIStroke")
+            spotStroke.Color = Color3.fromRGB(255, 255, 255)
+            spotStroke.Thickness = 1
+            spotStroke.Transparency = 0.89
+            spotStroke.Parent = spotCard
+
+            local spotTitle = Instance.new("TextLabel")
+            spotTitle.Size = UDim2.new(0, 160, 0, 16)
+            spotTitle.Position = UDim2.new(0, 16, 0, 8)
+            spotTitle.BackgroundTransparency = 1
+            spotTitle.Text = "📍 Saved spot"
+            spotTitle.TextColor3 = T.Text
+            spotTitle.Font = Enum.Font.GothamBold
+            spotTitle.TextSize = 11
+            spotTitle.TextXAlignment = Enum.TextXAlignment.Left
+            spotTitle.ZIndex = 8
+            spotTitle.Parent = spotCard
+
+            local spotSub = Instance.new("TextLabel")
+            spotSub.Size = UDim2.new(0, 180, 0, 14)
+            spotSub.Position = UDim2.new(0, 16, 0, 25)
+            spotSub.BackgroundTransparency = 1
+            spotSub.Text = "Kept for this session"
+            spotSub.TextColor3 = T.Muted
+            spotSub.Font = Enum.Font.Gotham
+            spotSub.TextSize = 9.5
+            spotSub.TextXAlignment = Enum.TextXAlignment.Left
+            spotSub.ZIndex = 8
+            spotSub.Parent = spotCard
+
+            local function makeSpotBtn(txt, xOff, w, cb)
+                local b = Instance.new("TextButton")
+                b.Size = UDim2.new(0, w, 0, 30)
+                b.Position = UDim2.new(1, xOff, 0.5, -15)
+                b.BackgroundColor3 = Color3.fromRGB(24, 14, 28)
+                b.BackgroundTransparency = 0.12
+                b.Text = txt
+                b.TextColor3 = T.Text
+                b.Font = Enum.Font.GothamSemibold
+                b.TextSize = 10
+                b.AutoButtonColor = false
+                b.ZIndex = 9
+                b.Parent = spotCard
+                Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+                local bs = Instance.new("UIStroke")
+                bs.Color = Color3.fromRGB(255, 255, 255)
+                bs.Thickness = 1
+                bs.Transparency = 0.87
+                bs.Parent = b
+                b.MouseButton1Click:Connect(function()
+                    playClick()
+                    pcall(cb)
+                end)
+                return b
+            end
+
+            makeSpotBtn("Save spot", -202, 88, function()
+                local ch = LP.Character
+                local rt = ch and ch:FindFirstChild("HumanoidRootPart")
+                if rt then
+                    savedSpotCF = rt.CFrame
+                    spotSub.Text = "Spot saved"
+                    notify("LYRA", "Saved current spot")
+                end
+            end)
+
+            makeSpotBtn("Back to spot", -106, 94, function()
+                local ch = LP.Character
+                local rt = ch and ch:FindFirstChild("HumanoidRootPart")
+                if rt and savedSpotCF then
+                    rt.CFrame = savedSpotCF
+                    notify("LYRA", "Teleported to saved spot")
+                else
+                    notify("LYRA", "Save a spot first")
+                end
+            end)
+        end
+
         local sessionGrp = createGroupCard(genPage, 1)
         createSwitchRow(sessionGrp, 1, "Auto-reweld on respawn", "Re-attaches active weld when target respawns or rejoins", AutoReweldEnabled, function(st)
             AutoReweldEnabled = st
@@ -45972,15 +45805,7 @@ task.wait()
             V.LastAutoY = 0
             notify("LYRA", st and "Auto-Height adaptation ON" or "Auto-Height adaptation OFF")
         end)
-        local genTagSw = createSwitchRow(sessionGrp, 3, "Above Head Name Tags (ON / OFF)", "Toggle overhead rank & script-user tags above players ON or OFF", OwnerAdminState.overheadTagsEnabled, function(st)
-            UI.setOverheadTagsEnabled(st, true)
-        end)
-        table.insert(UI.overheadTagSwitches, genTagSw.setState)
-
-        local genSelfTagSw = createSwitchRow(sessionGrp, 4, "Show My Own Above Tag (ON / OFF)", "Show or hide the overhead rank tag above your own character", OwnerAdminState.showSelfOverheadTag, function(st)
-            UI.setSelfOverheadTagEnabled(st, true)
-        end)
-        table.insert(UI.selfOverheadTagSwitches, genSelfTagSw.setState)
+        -- Overhead tag toggles consolidated under Visuals -> Themes
 
         local genOwnerImmSw = createSwitchRow(sessionGrp, 5, "👑 Owner Immunity (Manual ON / OFF)", "Default ON for Script Owner (shivyy73) · Toggle OFF anytime to allow being trolled", isScriptOwner(LP) and (OwnerAdminState.ownerImmunityEnabled ~= false), function(st)
             if OwnerAdminState.setOwnerImmunity then
@@ -65217,14 +65042,14 @@ task.wait()
         local lastUiTick = 0
         local lastEqTick = 0
         local islandEqConn
-        islandEqConn = RunService.RenderStepped:Connect(function(dt)
+        islandEqConn = RunService.Heartbeat:Connect(function(dt)
             if _G.__COCO_SESSION_ID ~= _COCO_SESSION_ID then
                 if islandEqConn then pcall(function() islandEqConn:Disconnect() end) end
                 return
             end
             if not MusicEngine.playing then return end
             local now = tick()
-            if now - lastEqTick < 0.085 then return end
+            if now - lastEqTick < 0.12 then return end
             lastEqTick = now
             local tr = MusicEngine.tracks[MusicEngine.currentIndex] or MusicEngine.tracks[1]
 
