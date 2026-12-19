@@ -1,8 +1,88 @@
--- AssetIdExtractor.lua (PRO v2.2 - Delta Mobile & Universal Executor Verified)
-;(function()
+-- Decal, Video & Animation Effect ID Finder (Tool Edition v3.1 - Fixed)
+-- PC & Mobile (Delta Executor + Roblox Studio) compatible
+-- Features:
+--   * Equippable "Decal Finder" Tool in Backpack (auto-restores on respawn)
+--   * Captures Decals, Textures, VideoFrames, Flipbook/SpriteSheet VFX,
+--     ParticleEmitters, Beams, Trails, SurfaceGui/BillboardGui Images,
+--     Mesh/Clothing textures, AND playing character/NPC Animations.
+--   * Live Watch mode records frame-swapping GIF/video loops & live VFX/anims.
+--   * Dedicated History tab recording every ID with its type, source object,
+--     auto-fetched Roblox asset name, timestamp, and persistent file save.
+
+local function main()
+	local Players = game:GetService("Players")
+	local UserInputService = game:GetService("UserInputService")
+	local StarterGui = game:GetService("StarterGui")
+	local Workspace = game:GetService("Workspace")
+	local MarketplaceService = game:GetService("MarketplaceService")
+	local HttpService = game:GetService("HttpService")
+
+	local LocalPlayer = Players.LocalPlayer
+	while not LocalPlayer do
+		task.wait(0.1)
+		LocalPlayer = Players.LocalPlayer
+	end
+
+	-- Clean up any previous instance if re-executed
+	local env = (type(getgenv) == "function" and getgenv()) or _G
+	if type(env._DecalIdFinderCleanup) == "function" then
+		pcall(env._DecalIdFinderCleanup)
+	end
+
+	local TOOL_NAME = "Decal Finder"
+	local GUI_NAME = "DecalIdFinderGui"
+	local HISTORY_FILE = "DecalIdFinder_History.json"
+
+	local connections = {}
+	local watchConns = {}
+
+	local foundItems = {}
+	local foundSet = {}
+
+	local historyItems = {}
+	local historyMap = {}
+	local assetNameCache = {}
+	local nameSubscribers = {}
+
+	local activeTab = "Scanner"
+	local scanMode = "Model"
+	local watchEnabled = true
+	local isMinimized = false
+	local isClosed = false
+	local toolEquipped = false
+	local lastScanTime = 0
+	local watchedRoot = nil
+
+	local selectionBox = nil
+	local hoverConn = nil
+
+	local function track(conn)
+		if conn then
+			table.insert(connections, conn)
+		end
+		return conn
+	end
+
+	local function trackWatch(conn)
+		if conn then
+			table.insert(watchConns, conn)
+		end
+		return conn
+	end
+
+	local function clearWatchers()
+		for _, conn in ipairs(watchConns) do
+			pcall(function()
+				conn:Disconnect()
+			end)
+		end
+		watchConns = {}
+		watchedRoot = nil
+	end
+
 	local function notify(title, text)
 		pcall(function()
-			game:GetService("StarterGui"):SetCore("SendNotification", {
+			StarterGui:SetCore("SendNotification", {
 				Title = title,
 				Text = text,
 				Duration = 4,
@@ -10,1407 +90,1102 @@
 		end)
 	end
 
-	local okMain, errMain = xpcall(function()
-		if not game:IsLoaded() then
-			pcall(function() game.Loaded:Wait() end)
+	local function addCorner(parent, radius)
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0, radius)
+		c.Parent = parent
+		return c
+	end
+
+	local function copyToClipboard(text)
+		local fn = (type(setclipboard) == "function" and setclipboard)
+			or (type(toclipboard) == "function" and toclipboard)
+			or (type(Clipboard) == "table" and type(Clipboard.set) == "function" and Clipboard.set)
+		if fn then
+			local ok = pcall(fn, tostring(text))
+			return ok
 		end
+		return false
+	end
 
-		local Players = game:GetService("Players")
-		local RunService = game:GetService("RunService")
-		local UIS = game:GetService("UserInputService")
-		local Lighting = game:GetService("Lighting")
-		local SoundService = game:GetService("SoundService")
-		local CoreGui = nil
-		pcall(function() CoreGui = game:GetService("CoreGui") end)
-
-		local waitFn = (task and task.wait) or wait
-		local delayFn = (task and task.delay) or delay
-		local spawnFn = (task and task.spawn) or spawn
-		local clockFn = (os and os.clock) or tick
-
-		local LP = Players.LocalPlayer
-		while not LP do
-			waitFn()
-			LP = Players.LocalPlayer
+	local function saveHistoryToDisk()
+		if type(writefile) ~= "function" then
+			return
 		end
-		local PG = LP:FindFirstChildOfClass("PlayerGui") or LP:WaitForChild("PlayerGui", 10)
-
-		local GUI_NAME = "AssetIdExtractor_UI"
-
-		local function getGuiParent()
-			local okH, hui = pcall(function()
-				if type(gethui) == "function" then
-					return gethui()
-				end
-				return nil
-			end)
-			if okH and typeof(hui) == "Instance" then
-				return hui
-			end
-			if CoreGui then
-				local okC = pcall(function()
-					local t = Instance.new("Folder")
-					t.Parent = CoreGui
-					t:Destroy()
-				end)
-				if okC then
-					return CoreGui
-				end
-			end
-			return PG
-		end
-
-		local guiParent = getGuiParent()
-		for _, cont in ipairs({ guiParent, CoreGui, PG }) do
-			if typeof(cont) == "Instance" then
-				pcall(function()
-					local old = cont:FindFirstChild(GUI_NAME)
-					if old then old:Destroy() end
-				end)
-			end
-		end
-
-		local T = {
-			Bg = Color3.fromRGB(14, 17, 24),
-			Sur = Color3.fromRGB(22, 26, 37),
-			Card = Color3.fromRGB(28, 33, 46),
-			Hov = Color3.fromRGB(36, 44, 62),
-			Inp = Color3.fromRGB(16, 19, 28),
-			Str = Color3.fromRGB(50, 60, 82),
-			Acc = Color3.fromRGB(56, 178, 248),
-			AccD = Color3.fromRGB(28, 96, 148),
-			Pur = Color3.fromRGB(139, 92, 246),
-			Grn = Color3.fromRGB(52, 211, 153),
-			Gld = Color3.fromRGB(245, 185, 55),
-			Red = Color3.fromRGB(190, 54, 66),
-			Txt = Color3.fromRGB(238, 243, 252),
-			Sub = Color3.fromRGB(150, 165, 190),
-		}
-
-		local CAT_COL = {
-			Mesh = Color3.fromRGB(52, 128, 224),
-			Texture = Color3.fromRGB(38, 160, 138),
-			Decal = Color3.fromRGB(186, 122, 46),
-			PBR = Color3.fromRGB(122, 92, 206),
-			Shirt = Color3.fromRGB(196, 82, 138),
-			Pants = Color3.fromRGB(196, 82, 138),
-			TShirt = Color3.fromRGB(196, 82, 138),
-			Avatar = Color3.fromRGB(180, 96, 195),
-			Sound = Color3.fromRGB(210, 104, 58),
-			Anim = Color3.fromRGB(156, 78, 214),
-			VFX = Color3.fromRGB(56, 164, 210),
-			Image = Color3.fromRGB(68, 162, 110),
-			Sprite = Color3.fromRGB(218, 96, 172),
-			ImgAnim = Color3.fromRGB(232, 132, 54),
-			Sky = Color3.fromRGB(72, 116, 192),
-			Video = Color3.fromRGB(190, 68, 96),
-		}
-
-		local IMG_CATS = {
-			Image = true, Sprite = true, ImgAnim = true, Decal = true,
-			Texture = true, VFX = true, Shirt = true, Pants = true,
-			TShirt = true, Sky = true,
-		}
-
-		local FILTERS = {
-			All = nil,
-			Star = "STAR",
-			Img = { Image = true, Sprite = true, ImgAnim = true, Decal = true, Texture = true, VFX = true, Sky = true },
-			Anim = { Anim = true, ImgAnim = true, Sprite = true },
-			Mesh = { Mesh = true, PBR = true, Avatar = true },
-			Snd = { Sound = true, Video = true },
-		}
-
-		local PROPS = {
-			MeshPart = { { "MeshId", "Mesh" }, { "TextureID", "Texture" } },
-			SpecialMesh = { { "MeshId", "Mesh" }, { "TextureId", "Texture" } },
-			FileMesh = { { "MeshId", "Mesh" }, { "TextureId", "Texture" } },
-			CharacterMesh = { { "MeshId", "Mesh" }, { "BaseTextureId", "Texture" }, { "OverlayTextureId", "Texture" } },
-			Decal = { { "Texture", "Decal" } },
-			Texture = { { "Texture", "Texture" } },
-			SurfaceAppearance = { { "ColorMap", "PBR" }, { "MetalnessMap", "PBR" }, { "NormalMap", "PBR" }, { "RoughnessMap", "PBR" } },
-			Shirt = { { "ShirtTemplate", "Shirt" } },
-			Pants = { { "PantsTemplate", "Pants" } },
-			ShirtGraphic = { { "Graphic", "TShirt" } },
-			Sound = { { "SoundId", "Sound" } },
-			Animation = { { "AnimationId", "Anim" } },
-			ParticleEmitter = { { "Texture", "VFX" } },
-			Beam = { { "Texture", "VFX" } },
-			Trail = { { "Texture", "VFX" } },
-			ImageLabel = { { "Image", "Image" } },
-			ImageButton = { { "Image", "Image" } },
-			VideoFrame = { { "Video", "Video" } },
-			WrapLayer = { { "CageMeshId", "Mesh" }, { "ReferenceMeshId", "Mesh" } },
-			WrapTarget = { { "CageMeshId", "Mesh" } },
-			Sky = {
-				{ "SkyboxBk", "Sky" }, { "SkyboxDn", "Sky" }, { "SkyboxFt", "Sky" },
-				{ "SkyboxLf", "Sky" }, { "SkyboxRt", "Sky" }, { "SkyboxUp", "Sky" },
-				{ "SunTextureId", "Sky" }, { "MoonTextureId", "Sky" },
-			},
-		}
-
-		local S = {
-			Point = true,
-			Touch = true,
-			Model = true,
-			Keep = false,
-			Min = false,
-			Run = true,
-			Tab = "Inspect",
-			Filter = "All",
-			Query = "",
-			Deep = false,
-			ToastId = 0,
-			List = {},
-			Set = {},
-			Star = {},
-			Cooldown = {},
-			Conns = {},
-			TConns = {},
-			WConns = {},
-			Snd = nil,
-			SndUri = nil,
-		}
-
-		local function addC(t, c)
-			if c then table.insert(t, c) end
-			return c
-		end
-
-		local function clrC(t)
-			for i = 1, #t do
-				pcall(function()
-					if t[i] and t[i].Connected then
-						t[i]:Disconnect()
-					end
-				end)
-				t[i] = nil
-			end
-		end
-
-		local function mkCorner(p, r)
-			local c = Instance.new("UICorner")
-			c.CornerRadius = UDim.new(0, r or 7)
-			c.Parent = p
-			return c
-		end
-
-		local function mkStroke(p, col)
-			pcall(function()
-				local s = Instance.new("UIStroke")
-				s.Color = col or T.Str
-				s.Thickness = 1
-				s.Parent = p
-			end)
-		end
-
-		local function mkBtn(par, txt, sz, pos, bg, ts)
-			local b = Instance.new("TextButton")
-			b.Size = sz
-			b.Position = pos
-			b.BackgroundColor3 = bg
-			b.BorderSizePixel = 0
-			b.Font = Enum.Font.GothamBold
-			b.Text = txt
-			b.TextColor3 = T.Txt
-			b.TextSize = ts or 11
-			b.Parent = par
-			mkCorner(b, 6)
-			return b
-		end
-
-		local function copyClip(txt)
-			local function try(f)
-				return type(f) == "function" and pcall(f, tostring(txt))
-			end
-			if try(setclipboard) or try(toclipboard) or try(set_clipboard) or try(writeclipboard) then
-				return true
-			end
-			local ok, env = pcall(function()
-				return type(getgenv) == "function" and getgenv() or nil
-			end)
-			if ok and type(env) == "table" then
-				if try(env.setclipboard) or try(env.toclipboard) or try(env.set_clipboard) or try(env.writeclipboard) then
-					return true
-				end
-				if env.Clipboard and try(env.Clipboard.set) then
-					return true
-				end
-			end
-			return false
-		end
-
-		local function saveFile(name, data)
-			local ok, env = pcall(function()
-				return type(getgenv) == "function" and getgenv() or nil
-			end)
-			local wf = (type(writefile) == "function" and writefile)
-				or (ok and env and type(env.writefile) == "function" and env.writefile)
-			if wf then
-				return pcall(wf, name, tostring(data))
-			end
-			return false
-		end
-
-		local function parseId(raw)
-			if raw == nil then return nil, nil end
-			local s = tostring(raw):gsub("^%s+", ""):gsub("%s+$", "")
-			if s == "" or s == "0" then return nil, nil end
-			local id = s:match("rbxassetid://(%d+)")
-				or s:match("[?&]id=(%d+)")
-				or s:match("asset/(%d+)")
-				or s:match("^(%d+)$")
-			if not id or id == "0" then return nil, nil end
-			return id, "rbxassetid://" .. id
-		end
-
-		local function stopAudio()
-			if S.Snd then
-				pcall(function()
-					S.Snd:Stop()
-					S.Snd:Destroy()
-				end)
-				S.Snd = nil
-				S.SndUri = nil
-			end
-		end
-
-		local function playAudio(uri, onEnd)
-			if S.Snd and S.SndUri == uri then
-				stopAudio()
-				return false
-			end
-			stopAudio()
-			local ok, snd = pcall(function()
-				local a = Instance.new("Sound")
-				a.Name = "AE_Prev"
-				a.SoundId = uri
-				a.Volume = 0.8
-				a.Parent = SoundService
-				a:Play()
-				return a
-			end)
-			if ok and snd then
-				S.Snd = snd
-				S.SndUri = uri
-				snd.Ended:Connect(function()
-					if S.Snd == snd then
-						stopAudio()
-						if onEnd then onEnd() end
-					end
-				end)
-				return true
-			end
-			return false
-		end
-
-		-- Mount ScreenGui safely (gethui -> CoreGui -> PlayerGui)
-		local SG = Instance.new("ScreenGui")
-		SG.Name = GUI_NAME
-		SG.ResetOnSpawn = false
-		SG.IgnoreGuiInset = true
-		SG.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-		SG.DisplayOrder = 999999
-		SG.Enabled = true
-		SG.Parent = guiParent
-		if not SG.Parent and PG then
-			SG.Parent = PG
-		end
-
-		local HoverBox = Instance.new("SelectionBox")
-		HoverBox.Color3 = T.Acc
-		HoverBox.SurfaceColor3 = T.Acc
-		HoverBox.SurfaceTransparency = 0.85
-		HoverBox.LineThickness = 0.04
-		pcall(function() HoverBox.Parent = guiParent or PG end)
-
-		local cam = workspace.CurrentCamera
-		local vp = (cam and cam.ViewportSize) or Vector2.new(840, 400)
-		local pW = math.clamp(math.floor(vp.X * 0.46), 290, 420)
-		local pH = math.clamp(math.floor(vp.Y * 0.80), 260, 470)
-
-		-- Floating Minimized Dock Pill
-		local Dock = mkBtn(SG, "Asset Pro", UDim2.fromOffset(116, 32), UDim2.new(1, -130, 0.5, -16), T.Sur, 12)
-		Dock.Visible = false
-		mkCorner(Dock, 16)
-		mkStroke(Dock, T.Acc)
-
-		-- Main Panel
-		local Main = Instance.new("Frame")
-		Main.Size = UDim2.fromOffset(pW, pH)
-		Main.Position = UDim2.new(0.5, -math.floor(pW / 2), 0.5, -math.floor(pH / 2))
-		Main.BackgroundColor3 = T.Bg
-		Main.BorderSizePixel = 0
-		Main.ClipsDescendants = true
-		Main.Parent = SG
-		mkCorner(Main, 10)
-		mkStroke(Main, T.Str)
-
-		-- Header
-		local Header = Instance.new("Frame")
-		Header.Size = UDim2.new(1, 0, 0, 34)
-		Header.BackgroundColor3 = T.Sur
-		Header.BorderSizePixel = 0
-		Header.Parent = Main
-
-		local HTitle = Instance.new("TextLabel")
-		HTitle.Size = UDim2.new(1, -72, 1, 0)
-		HTitle.Position = UDim2.fromOffset(10, 0)
-		HTitle.BackgroundTransparency = 1
-		HTitle.Font = Enum.Font.GothamBold
-		HTitle.Text = "Asset ID Extractor PRO"
-		HTitle.TextColor3 = T.Txt
-		HTitle.TextSize = 13
-		HTitle.TextXAlignment = Enum.TextXAlignment.Left
-		HTitle.Parent = Header
-
-		local MinBtn = mkBtn(Header, "-", UDim2.fromOffset(26, 22), UDim2.new(1, -60, 0.5, -11), T.Card, 12)
-		local CloseBtn = mkBtn(Header, "X", UDim2.fromOffset(26, 22), UDim2.new(1, -30, 0.5, -11), T.Red, 12)
-
-		-- Toast Banner
-		local Toast = Instance.new("TextLabel")
-		Toast.Size = UDim2.new(1, -24, 0, 24)
-		Toast.Position = UDim2.new(0, 12, 1, -60)
-		Toast.BackgroundColor3 = T.AccD
-		Toast.BorderSizePixel = 0
-		Toast.Font = Enum.Font.GothamBold
-		Toast.TextColor3 = T.Txt
-		Toast.TextSize = 11
-		Toast.ZIndex = 25
-		Toast.Visible = false
-		Toast.Parent = Main
-		mkCorner(Toast, 6)
-		mkStroke(Toast, T.Acc)
-
-		local function toast(msg)
-			S.ToastId = S.ToastId + 1
-			local id = S.ToastId
-			Toast.Text = msg
-			Toast.Visible = true
-			delayFn(1.8, function()
-				if S.ToastId == id and Toast.Parent then
-					Toast.Visible = false
-				end
-			end)
-		end
-
-		-- Zoom Preview Modal
-		local Modal = Instance.new("Frame")
-		Modal.Size = UDim2.fromScale(1, 1)
-		Modal.BackgroundColor3 = Color3.new(0, 0, 0)
-		Modal.BackgroundTransparency = 0.3
-		Modal.BorderSizePixel = 0
-		Modal.ZIndex = 35
-		Modal.Visible = false
-		Modal.Parent = Main
-
-		local MCard = Instance.new("Frame")
-		MCard.Size = UDim2.new(1, -24, 0, 228)
-		MCard.Position = UDim2.new(0, 12, 0.5, -114)
-		MCard.BackgroundColor3 = T.Sur
-		MCard.BorderSizePixel = 0
-		MCard.ZIndex = 36
-		MCard.Parent = Modal
-		mkCorner(MCard, 9)
-		mkStroke(MCard, T.Acc)
-
-		local MImg = Instance.new("ImageLabel")
-		MImg.Size = UDim2.fromOffset(108, 108)
-		MImg.Position = UDim2.new(0.5, -54, 0, 10)
-		MImg.BackgroundColor3 = T.Inp
-		MImg.BorderSizePixel = 0
-		MImg.ScaleType = Enum.ScaleType.Fit
-		MImg.ZIndex = 37
-		MImg.Parent = MCard
-		mkCorner(MImg, 6)
-
-		local MLbl = Instance.new("TextLabel")
-		MLbl.Size = UDim2.new(1, -16, 0, 56)
-		MLbl.Position = UDim2.fromOffset(8, 122)
-		MLbl.BackgroundTransparency = 1
-		MLbl.Font = Enum.Font.Code
-		MLbl.TextColor3 = T.Sub
-		MLbl.TextSize = 10
-		MLbl.TextWrapped = true
-		MLbl.ZIndex = 37
-		MLbl.Parent = MCard
-
-		local modalEntry = nil
-		local mB1 = mkBtn(MCard, "Copy ID", UDim2.new(0.30, 0, 0, 26), UDim2.new(0.03, 0, 1, -34), T.AccD, 10)
-		local mB2 = mkBtn(MCard, "Copy URL", UDim2.new(0.32, 0, 0, 26), UDim2.new(0.35, 0, 1, -34), T.Pur, 10)
-		local mB3 = mkBtn(MCard, "Close", UDim2.new(0.28, 0, 0, 26), UDim2.new(0.69, 0, 1, -34), T.Red, 10)
-		mB1.ZIndex = 37
-		mB2.ZIndex = 37
-		mB3.ZIndex = 37
-		mB1.MouseButton1Click:Connect(function()
-			if modalEntry and copyClip(modalEntry.Id) then
-				toast("Copied ID: " .. modalEntry.Id)
-			end
-		end)
-		mB2.MouseButton1Click:Connect(function()
-			if modalEntry and copyClip("https://www.roblox.com/library/" .. modalEntry.Id) then
-				toast("Copied URL")
-			end
-		end)
-		mB3.MouseButton1Click:Connect(function()
-			Modal.Visible = false
-		end)
-
-		-- Tab Bar
-		local TabBar = Instance.new("Frame")
-		TabBar.Size = UDim2.new(1, -12, 0, 26)
-		TabBar.Position = UDim2.fromOffset(6, 38)
-		TabBar.BackgroundColor3 = T.Sur
-		TabBar.BorderSizePixel = 0
-		TabBar.Parent = Main
-		mkCorner(TabBar, 7)
-
-		local Pages = {}
-		local TabBtns = {}
-		local function setTab(name)
-			S.Tab = name
-			for k, pg in pairs(Pages) do
-				pg.Visible = (k == name)
-			end
-			for k, b in pairs(TabBtns) do
-				b.BackgroundColor3 = (k == name) and T.AccD or T.Sur
-				b.TextColor3 = (k == name) and T.Txt or T.Sub
-			end
-		end
-
-		for i, name in ipairs({ "Inspect", "Players", "Sounds", "World" }) do
-			local b = mkBtn(
-				TabBar, name,
-				UDim2.new(0.25, -4, 1, -4),
-				UDim2.new((i - 1) * 0.25, 2, 0, 2),
-				name == "Inspect" and T.AccD or T.Sur, 10
-			)
-			b.TextColor3 = name == "Inspect" and T.Txt or T.Sub
-			TabBtns[name] = b
-			local pg = Instance.new("Frame")
-			pg.Size = UDim2.new(1, -12, 1, -70)
-			pg.Position = UDim2.fromOffset(6, 66)
-			pg.BackgroundTransparency = 1
-			pg.Visible = (name == "Inspect")
-			pg.Parent = Main
-			Pages[name] = pg
-			b.MouseButton1Click:Connect(function() setTab(name) end)
-		end
-
-		-- INSPECT TAB
-		local IP = Pages.Inspect
-		local ModeRow = Instance.new("Frame")
-		ModeRow.Size = UDim2.new(1, 0, 0, 24)
-		ModeRow.BackgroundTransparency = 1
-		ModeRow.Parent = IP
-
-		local function mkToggle(lbl, posS, init, cb)
-			local on = init
-			local b = mkBtn(ModeRow, "", UDim2.new(0.25, -4, 1, 0), UDim2.new(posS, 2, 0, 0), on and T.AccD or T.Sur, 10)
-			local function paint()
-				b.Text = lbl .. (on and ":ON" or ":OFF")
-				b.BackgroundColor3 = on and T.AccD or T.Sur
-			end
-			paint()
-			b.MouseButton1Click:Connect(function()
-				on = not on
-				paint()
-				cb(on)
-			end)
-		end
-
-		mkToggle("Point", 0.00, S.Point, function(v)
-			S.Point = v
-			if not v then HoverBox.Adornee = nil end
-		end)
-		mkToggle("Touch", 0.25, S.Touch, function(v) S.Touch = v end)
-		mkToggle("Model", 0.50, S.Model, function(v) S.Model = v end)
-		mkToggle("Keep", 0.75, S.Keep, function(v) S.Keep = v end)
-
-		local Info = Instance.new("Frame")
-		Info.Size = UDim2.new(1, 0, 0, 30)
-		Info.Position = UDim2.fromOffset(0, 28)
-		Info.BackgroundColor3 = T.Sur
-		Info.BorderSizePixel = 0
-		Info.Parent = IP
-		mkCorner(Info, 6)
-
-		local TargetLbl = Instance.new("TextLabel")
-		TargetLbl.Size = UDim2.new(1, -10, 0, 15)
-		TargetLbl.Position = UDim2.fromOffset(5, 1)
-		TargetLbl.BackgroundTransparency = 1
-		TargetLbl.Font = Enum.Font.GothamBold
-		TargetLbl.Text = "Ready - Tap/click, touch, or use tabs"
-		TargetLbl.TextColor3 = T.Txt
-		TargetLbl.TextSize = 10
-		TargetLbl.TextXAlignment = Enum.TextXAlignment.Left
-		TargetLbl.Parent = Info
-		pcall(function() TargetLbl.TextTruncate = Enum.TextTruncate.AtEnd end)
-
-		local StatLbl = Instance.new("TextLabel")
-		StatLbl.Size = UDim2.new(1, -10, 0, 14)
-		StatLbl.Position = UDim2.fromOffset(5, 16)
-		StatLbl.BackgroundTransparency = 1
-		StatLbl.Font = Enum.Font.Gotham
-		StatLbl.Text = "0 Asset IDs"
-		StatLbl.TextColor3 = T.Sub
-		StatLbl.TextSize = 10
-		StatLbl.TextXAlignment = Enum.TextXAlignment.Left
-		StatLbl.Parent = Info
-
-		local Search = Instance.new("TextBox")
-		Search.Size = UDim2.new(1, 0, 0, 22)
-		Search.Position = UDim2.fromOffset(0, 62)
-		Search.BackgroundColor3 = T.Inp
-		Search.BorderSizePixel = 0
-		Search.ClearTextOnFocus = false
-		Search.Font = Enum.Font.Gotham
-		Search.PlaceholderText = "Search ID, name, or type..."
-		Search.Text = ""
-		Search.TextColor3 = T.Txt
-		Search.TextSize = 10
-		Search.TextXAlignment = Enum.TextXAlignment.Left
-		Search.Parent = IP
-		mkCorner(Search, 6)
-		mkStroke(Search, T.Str)
-
-		local FRow = Instance.new("ScrollingFrame")
-		FRow.Size = UDim2.new(1, 0, 0, 20)
-		FRow.Position = UDim2.fromOffset(0, 88)
-		FRow.BackgroundTransparency = 1
-		FRow.BorderSizePixel = 0
-		FRow.ScrollBarThickness = 0
-		FRow.CanvasSize = UDim2.fromOffset(0, 0)
-		FRow.ScrollingDirection = Enum.ScrollingDirection.X
-		FRow.Parent = IP
-		pcall(function() FRow.AutomaticCanvasSize = Enum.AutomaticSize.X end)
-
-		local fLay = Instance.new("UIListLayout")
-		fLay.FillDirection = Enum.FillDirection.Horizontal
-		fLay.Padding = UDim.new(0, 4)
-		fLay.Parent = FRow
-
-		local Scroll = Instance.new("ScrollingFrame")
-		Scroll.Size = UDim2.new(1, 0, 1, -142)
-		Scroll.Position = UDim2.fromOffset(0, 112)
-		Scroll.BackgroundColor3 = T.Inp
-		Scroll.BorderSizePixel = 0
-		Scroll.ScrollBarThickness = 4
-		Scroll.ScrollBarImageColor3 = T.Acc
-		Scroll.CanvasSize = UDim2.fromOffset(0, 0)
-		Scroll.Parent = IP
-		pcall(function() Scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y end)
-		mkCorner(Scroll, 7)
-		mkStroke(Scroll, T.Str)
-
-		local sPad = Instance.new("UIPadding")
-		sPad.PaddingTop = UDim.new(0, 4)
-		sPad.PaddingBottom = UDim.new(0, 4)
-		sPad.PaddingLeft = UDim.new(0, 4)
-		sPad.PaddingRight = UDim.new(0, 4)
-		sPad.Parent = Scroll
-
-		local sLay = Instance.new("UIListLayout")
-		sLay.Padding = UDim.new(0, 4)
-		sLay.Parent = Scroll
-
-		local function applyFilter()
-			local grp = FILTERS[S.Filter]
-			local q = S.Query:lower()
-			local shown = 0
-			for _, it in ipairs(S.List) do
-				local e = it.e
-				local okCat = (grp == nil)
-					or (grp == "STAR" and S.Star[it.k])
-					or (type(grp) == "table" and grp[e.Cat])
-				local okQ = (q == "")
-					or e.Id:lower():find(q, 1, true)
-					or e.Name:lower():find(q, 1, true)
-					or e.Cat:lower():find(q, 1, true)
-				local vis = (okCat == true) and (okQ ~= nil and okQ ~= false)
-				if it.row and it.row.Parent then
-					it.row.Visible = vis
-				end
-				if vis then
-					shown = shown + 1
-				end
-			end
-			StatLbl.Text = string.format("Showing %d / %d IDs", shown, #S.List)
-		end
-
-		local fBtns = {}
-		for _, fn in ipairs({ "All", "Star", "Img", "Anim", "Mesh", "Snd" }) do
-			local b = mkBtn(FRow, fn == "Star" and "*" or fn, UDim2.fromOffset(fn == "Star" and 28 or 46, 19), UDim2.new(), fn == "All" and T.AccD or T.Sur, 9)
-			fBtns[fn] = b
-			b.MouseButton1Click:Connect(function()
-				S.Filter = fn
-				for k, ob in pairs(fBtns) do
-					ob.BackgroundColor3 = (k == fn) and T.AccD or T.Sur
-				end
-				applyFilter()
-			end)
-		end
-
-		Search:GetPropertyChangedSignal("Text"):Connect(function()
-			S.Query = Search.Text or ""
-			applyFilter()
-		end)
-
-		local function clearList(keepStar)
-			clrC(S.WConns)
-			local nl, ns = {}, {}
-			for _, it in ipairs(S.List) do
-				if keepStar and S.Star[it.k] then
-					table.insert(nl, it)
-					ns[it.k] = true
-				elseif it.row and it.row.Parent then
-					it.row:Destroy()
-				end
-			end
-			S.List = nl
-			S.Set = ns
-			StatLbl.Text = tostring(#nl) .. " Asset IDs"
-		end
-
-		local function visEntries()
-			local r = {}
-			for _, it in ipairs(S.List) do
-				if it.row and it.row.Visible then
-					table.insert(r, it.e)
-				end
-			end
-			return r
-		end
-
-		local BBar = Instance.new("Frame")
-		BBar.Size = UDim2.new(1, 0, 0, 26)
-		BBar.Position = UDim2.new(0, 0, 1, -26)
-		BBar.BackgroundTransparency = 1
-		BBar.Parent = IP
-
-		mkBtn(BBar, "Copy All", UDim2.new(0.25, -3, 1, 0), UDim2.new(0, 1, 0, 0), T.AccD, 10).MouseButton1Click:Connect(function()
-			local ls = visEntries()
-			if #ls == 0 then toast("Nothing to copy") return end
-			local out = {}
-			for _, e in ipairs(ls) do
-				table.insert(out, string.format("[%s] %s.%s = %s", e.Cat, e.Name, e.Prop, e.Uri))
-			end
-			if copyClip(table.concat(out, "\n")) then
-				toast("Copied " .. #out .. " IDs")
-			else
-				print(table.concat(out, "\n"))
-				toast("Printed to console")
-			end
-		end)
-
-		mkBtn(BBar, "Copy Lua", UDim2.new(0.25, -3, 1, 0), UDim2.new(0.25, 1, 0, 0), T.Pur, 10).MouseButton1Click:Connect(function()
-			local ls = visEntries()
-			if #ls == 0 then toast("Nothing to export") return end
-			local out = { "local AssetIds = {" }
-			for _, e in ipairs(ls) do
-				table.insert(out, string.format('\t"%s", -- %s (%s)', e.Uri, e.Cat, e.Name))
-			end
-			table.insert(out, "}")
-			if copyClip(table.concat(out, "\n")) then
-				toast("Copied Lua table")
-			else
-				print(table.concat(out, "\n"))
-				toast("Printed Lua table")
-			end
-		end)
-
-		mkBtn(BBar, "Save", UDim2.new(0.25, -3, 1, 0), UDim2.new(0.50, 1, 0, 0), T.Hov, 10).MouseButton1Click:Connect(function()
-			local ls = visEntries()
-			if #ls == 0 then toast("Nothing to save") return end
-			local out = { "local AssetIds = {" }
-			for _, e in ipairs(ls) do
-				table.insert(out, string.format('\t"%s", -- %s', e.Uri, e.Cat))
-			end
-			table.insert(out, "}")
-			local fn = "AssetIds_" .. tostring(game.PlaceId) .. ".lua"
-			toast(saveFile(fn, table.concat(out, "\n")) and ("Saved " .. fn) or "No writefile support")
-		end)
-
-		mkBtn(BBar, "Clear", UDim2.new(0.25, -3, 1, 0), UDim2.new(0.75, 1, 0, 0), T.Red, 10).MouseButton1Click:Connect(function()
-			clearList(true)
-			toast("Cleared (kept starred)")
-		end)
-
-		local function addRow(e, key)
-			local isImg = IMG_CATS[e.Cat] == true
-			local isSnd = e.Cat == "Sound"
-			local lx = (isImg or isSnd) and 42 or 6
-
-			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, 0, 0, 44)
-			row.BackgroundColor3 = T.Card
-			row.BorderSizePixel = 0
-			row.Parent = Scroll
-			mkCorner(row, 6)
-
-			if isImg then
-				local th = Instance.new("ImageButton")
-				th.Size = UDim2.fromOffset(32, 32)
-				th.Position = UDim2.fromOffset(5, 6)
-				th.BackgroundColor3 = T.Inp
-				th.BorderSizePixel = 0
-				th.ScaleType = Enum.ScaleType.Fit
-				th.Image = e.Uri
-				if e.Rect and (e.Rect.X > 0 or e.Rect.Y > 0) then
-					th.ImageRectSize = e.Rect
-				end
-				th.Parent = row
-				mkCorner(th, 5)
-				th.MouseButton1Click:Connect(function()
-					modalEntry = e
-					MImg.Image = e.Uri
-					MImg.ImageRectSize = e.Rect or Vector2.new(0, 0)
-					MLbl.Text = string.format("[%s] %s\n%s", e.Cat, e.Id, e.Path or (e.Name .. "." .. e.Prop))
-					Modal.Visible = true
-				end)
-			elseif isSnd then
-				local pb = mkBtn(row, ">", UDim2.fromOffset(32, 32), UDim2.fromOffset(5, 6), Color3.fromRGB(58, 36, 26), 12)
-				pb.MouseButton1Click:Connect(function()
-					local p = playAudio(e.Uri, function()
-						if pb.Parent then pb.Text = ">" end
-					end)
-					pb.Text = p and "[]" or ">"
-				end)
-			end
-
-			local bd = Instance.new("TextLabel")
-			bd.Size = UDim2.fromOffset(48, 15)
-			bd.Position = UDim2.fromOffset(lx, 4)
-			bd.BackgroundColor3 = CAT_COL[e.Cat] or T.Hov
-			bd.BorderSizePixel = 0
-			bd.Font = Enum.Font.GothamBold
-			bd.Text = e.Cat
-			bd.TextColor3 = Color3.new(1, 1, 1)
-			bd.TextSize = 9
-			bd.Parent = row
-			mkCorner(bd, 4)
-
-			local ml = Instance.new("TextLabel")
-			ml.Size = UDim2.new(1, -(lx + 76), 0, 15)
-			ml.Position = UDim2.fromOffset(lx + 52, 4)
-			ml.BackgroundTransparency = 1
-			ml.Font = Enum.Font.Gotham
-			ml.Text = e.Name .. "." .. e.Prop .. (e.Note ~= "" and (" (" .. e.Note .. ")") or "")
-			ml.TextColor3 = T.Sub
-			ml.TextSize = 9
-			ml.TextXAlignment = Enum.TextXAlignment.Left
-			ml.Parent = row
-			pcall(function() ml.TextTruncate = Enum.TextTruncate.AtEnd end)
-
-			local sb = mkBtn(row, S.Star[key] and "*" or "+", UDim2.fromOffset(18, 15), UDim2.new(1, -22, 0, 4), T.Sur, 11)
-			sb.TextColor3 = S.Star[key] and T.Gld or T.Sub
-			sb.MouseButton1Click:Connect(function()
-				if S.Star[key] then
-					S.Star[key] = nil
-					sb.Text = "+"
-					sb.TextColor3 = T.Sub
-				else
-					S.Star[key] = true
-					sb.Text = "*"
-					sb.TextColor3 = T.Gld
-				end
-				if S.Filter == "Star" then applyFilter() end
-			end)
-
-			local box = Instance.new("TextBox")
-			box.Size = UDim2.new(1, -(lx + 86), 0, 18)
-			box.Position = UDim2.fromOffset(lx, 22)
-			box.BackgroundColor3 = T.Inp
-			box.BorderSizePixel = 0
-			box.ClearTextOnFocus = false
-			box.Font = Enum.Font.Code
-			box.Text = e.Id
-			box.TextColor3 = T.Grn
-			box.TextSize = 10
-			box.TextXAlignment = Enum.TextXAlignment.Left
-			box.Parent = row
-			pcall(function() box.TextEditable = false end)
-			mkCorner(box, 4)
-
-			local b1 = mkBtn(row, "ID", UDim2.fromOffset(36, 18), UDim2.new(1, -78, 0, 22), T.AccD, 9)
-			local b2 = mkBtn(row, "URI", UDim2.fromOffset(36, 18), UDim2.new(1, -39, 0, 22), T.Hov, 9)
-			b1.MouseButton1Click:Connect(function()
-				if copyClip(e.Id) then
-					toast("Copied " .. e.Id)
-				else
-					box.Text = e.Id
-					box:CaptureFocus()
-				end
-			end)
-			b2.MouseButton1Click:Connect(function()
-				if copyClip(e.Uri) then
-					toast("Copied URI")
-				else
-					box.Text = e.Uri
-					box:CaptureFocus()
-				end
-			end)
-			return row
-		end
-
-		local function addEntry(e)
-			local k = e.Id .. "|" .. e.Cat .. "|" .. e.Prop
-			if S.Set[k] then return end
-			S.Set[k] = true
-			local row = addRow(e, k)
-			table.insert(S.List, { e = e, row = row, k = k })
-			applyFilter()
-		end
-
-		local function scanInst(inst, watched)
-			local pl = PROPS[inst.ClassName]
-			local fp = nil
-			local function gp()
-				if not fp then
-					local ok, v = pcall(function() return inst:GetFullName() end)
-					fp = ok and v or inst.Name
-				end
-				return fp
-			end
-
-			if pl then
-				for _, sp in ipairs(pl) do
-					local ok, v = pcall(function() return inst[sp[1]] end)
-					if ok and v ~= nil then
-						local id, uri = parseId(v)
-						if id then
-							local cat, note, rect = sp[2], "", nil
-							if inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-								local okR, rs = pcall(function() return inst.ImageRectSize end)
-								if okR and typeof(rs) == "Vector2" and (rs.X > 0 or rs.Y > 0) then
-									cat = "Sprite"
-									rect = rs
-									note = math.floor(rs.X) .. "x" .. math.floor(rs.Y)
-								end
-							end
-							addEntry({
-								Id = id, Uri = uri, Cat = cat, Prop = sp[1],
-								Name = inst.Name, Note = note, Rect = rect, Path = gp(),
-							})
-						end
-					end
-				end
-			end
-
-			if (inst:IsA("ImageLabel") or inst:IsA("ImageButton")) and watched and not watched[inst] then
-				watched[inst] = true
-				pcall(function()
-					addC(S.WConns, inst:GetPropertyChangedSignal("Image"):Connect(function()
-						if not S.Run then return end
-						local ok, v = pcall(function() return inst.Image end)
-						if ok and v then
-							local id, uri = parseId(v)
-							if id then
-								addEntry({
-									Id = id, Uri = uri, Cat = "ImgAnim", Prop = "Frame",
-									Name = inst.Name, Note = "live", Path = gp(),
-								})
-							end
-						end
-					end))
-				end)
-			end
-
-			if inst:IsA("Animator") then
-				local ok, trs = pcall(function() return inst:GetPlayingAnimationTracks() end)
-				if ok and type(trs) == "table" then
-					for _, tr in ipairs(trs) do
-						local a = tr and tr.Animation
-						if a then
-							local id, uri = parseId(a.AnimationId)
-							if id then
-								addEntry({ Id = id, Uri = uri, Cat = "Anim", Prop = "Playing", Name = a.Name, Note = "", Path = gp() })
-							end
-						end
-					end
-				end
-				pcall(function()
-					addC(S.WConns, inst.AnimationPlayed:Connect(function(tr)
-						if not S.Run then return end
-						local a = tr and tr.Animation
-						if a then
-							local id, uri = parseId(a.AnimationId)
-							if id then
-								addEntry({ Id = id, Uri = uri, Cat = "Anim", Prop = "LiveEmote", Name = a.Name, Note = "live", Path = gp() })
-							end
-						end
-					end))
-				end)
-			end
-		end
-
-		local function getRoot(part)
-			if not S.Model then return part end
-			local c, best = part, part
-			while c and c ~= workspace and c ~= game do
-				if c:IsA("Model") or c:IsA("Accessory") or c:IsA("Tool") then
-					best = c
-					if c:FindFirstChildOfClass("Humanoid") then
-						return c
-					end
-				end
-				c = c.Parent
-			end
-			return best
-		end
-
-		local function getGuiContainers()
-			local res = {}
-			if PG then table.insert(res, PG) end
-			if CoreGui then table.insert(res, CoreGui) end
-			return res
-		end
-
-		local function inspectRoot(root, tag)
-			if not root then return end
-			TargetLbl.Text = "[" .. tag .. "] " .. root.Name .. " (" .. root.ClassName .. ")"
-			if not S.Keep then clearList(true) end
-			local w = {}
-			scanInst(root, w)
-			local ok, ds = pcall(function()
-				return S.Model and root:GetDescendants() or root:GetChildren()
-			end)
-			if ok and type(ds) == "table" then
-				for _, d in ipairs(ds) do
-					scanInst(d, w)
-				end
-			end
-			for _, cont in ipairs(getGuiContainers()) do
-				local okG, gd = pcall(function() return cont:GetDescendants() end)
-				if okG and type(gd) == "table" then
-					for _, g in ipairs(gd) do
-						if (g:IsA("BillboardGui") or g:IsA("SurfaceGui")) and g.Name ~= GUI_NAME then
-							local okA, ad = pcall(function() return g.Adornee end)
-							if okA and ad and (ad == root or ad:IsDescendantOf(root)) then
-								for _, d in ipairs(g:GetDescendants()) do
-									scanInst(d, w)
-								end
-							end
-						end
-					end
-				end
-			end
-		end
-
-		local function inspectPart(part, tag)
-			if not part or not part:IsA("BasePart") or part:IsA("Terrain") then return end
-			if LP.Character and part:IsDescendantOf(LP.Character) then return end
-			inspectRoot(getRoot(part), tag)
-		end
-
-		-- PLAYERS TAB
-		local PP = Pages.Players
-		local pRef = mkBtn(PP, "Refresh Players", UDim2.new(1, 0, 0, 24), UDim2.new(), T.AccD, 10)
-		local PScr = Instance.new("ScrollingFrame")
-		PScr.Size = UDim2.new(1, 0, 1, -28)
-		PScr.Position = UDim2.fromOffset(0, 28)
-		PScr.BackgroundColor3 = T.Inp
-		PScr.BorderSizePixel = 0
-		PScr.ScrollBarThickness = 4
-		PScr.CanvasSize = UDim2.fromOffset(0, 0)
-		PScr.Parent = PP
-		pcall(function() PScr.AutomaticCanvasSize = Enum.AutomaticSize.Y end)
-		mkCorner(PScr, 7)
-
-		local pLay = Instance.new("UIListLayout")
-		pLay.Padding = UDim.new(0, 4)
-		pLay.Parent = PScr
-
-		local function loadPlayers()
-			for _, c in ipairs(PScr:GetChildren()) do
-				if c:IsA("Frame") then c:Destroy() end
-			end
-			for _, plr in ipairs(Players:GetPlayers()) do
-				local r = Instance.new("Frame")
-				r.Size = UDim2.new(1, -6, 0, 32)
-				r.BackgroundColor3 = T.Card
-				r.BorderSizePixel = 0
-				r.Parent = PScr
-				mkCorner(r, 6)
-
-				local l = Instance.new("TextLabel")
-				l.Size = UDim2.new(1, -76, 1, 0)
-				l.Position = UDim2.fromOffset(8, 0)
-				l.BackgroundTransparency = 1
-				l.Font = Enum.Font.GothamBold
-				l.Text = plr.DisplayName .. " (@" .. plr.Name .. ")"
-				l.TextColor3 = T.Txt
-				l.TextSize = 10
-				l.TextXAlignment = Enum.TextXAlignment.Left
-				l.Parent = r
-				pcall(function() l.TextTruncate = Enum.TextTruncate.AtEnd end)
-
-				mkBtn(r, "Inspect", UDim2.fromOffset(64, 22), UDim2.new(1, -68, 0.5, -11), T.AccD, 10).MouseButton1Click:Connect(function()
-					setTab("Inspect")
-					local pm = S.Model
-					S.Model = true
-					if plr.Character then
-						inspectRoot(plr.Character, "Player")
-					else
-						if not S.Keep then clearList(true) end
-						TargetLbl.Text = "[Player] " .. plr.Name
-					end
-					S.Model = pm
-					spawnFn(function()
-						local ok, d = pcall(function() return Players:GetHumanoidDescriptionFromUserId(plr.UserId) end)
-						if not ok or not d then return end
-						for _, sp in ipairs({
-							{ "Shirt", "Shirt" }, { "Pants", "Pants" }, { "GraphicTShirt", "TShirt" }, { "Face", "Avatar" },
-							{ "IdleAnimation", "Anim" }, { "WalkAnimation", "Anim" }, { "RunAnimation", "Anim" }, { "JumpAnimation", "Anim" },
-						}) do
-							local okV, v = pcall(function() return d[sp[1]] end)
-							if okV and v then
-								local id, uri = parseId(v)
-								if id then
-									addEntry({ Id = id, Uri = uri, Cat = sp[2], Prop = sp[1], Name = plr.Name, Note = "avatar" })
-								end
-							end
-						end
-						for _, ap in ipairs({ "HatAccessory", "HairAccessory", "FaceAccessory", "NeckAccessory", "BackAccessory", "WaistAccessory" }) do
-							local okA, v = pcall(function() return d[ap] end)
-							if okA and type(v) == "string" then
-								for num in v:gmatch("(%d+)") do
-									if num ~= "0" then
-										addEntry({ Id = num, Uri = "rbxassetid://" .. num, Cat = "Avatar", Prop = ap, Name = plr.Name, Note = "UGC" })
-									end
-								end
-							end
-						end
-						pcall(function() d:Destroy() end)
-						toast("Scanned " .. plr.Name)
-					end)
-				end)
-			end
-		end
-		pRef.MouseButton1Click:Connect(loadPlayers)
-
-		-- SOUNDS TAB
-		local SP = Pages.Sounds
-		local sB1 = mkBtn(SP, "Playing Sounds", UDim2.new(0.5, -2, 0, 24), UDim2.new(), T.AccD, 10)
-		local sB2 = mkBtn(SP, "All Sounds", UDim2.new(0.5, -2, 0, 24), UDim2.new(0.5, 2, 0, 0), T.Hov, 10)
-		local SScr = Instance.new("ScrollingFrame")
-		SScr.Size = UDim2.new(1, 0, 1, -28)
-		SScr.Position = UDim2.fromOffset(0, 28)
-		SScr.BackgroundColor3 = T.Inp
-		SScr.BorderSizePixel = 0
-		SScr.ScrollBarThickness = 4
-		SScr.CanvasSize = UDim2.fromOffset(0, 0)
-		SScr.Parent = SP
-		pcall(function() SScr.AutomaticCanvasSize = Enum.AutomaticSize.Y end)
-		mkCorner(SScr, 7)
-
-		local sL2 = Instance.new("UIListLayout")
-		sL2.Padding = UDim.new(0, 4)
-		sL2.Parent = SScr
-
-		local function loadSounds(onlyPlay)
-			for _, c in ipairs(SScr:GetChildren()) do
-				if c:IsA("Frame") then c:Destroy() end
-			end
-			local seen, cnt = {}, 0
-			for _, rt in ipairs({ workspace, SoundService }) do
-				local ok, ds = pcall(function() return rt:GetDescendants() end)
-				if ok and type(ds) == "table" then
-					for _, d in ipairs(ds) do
-						if d:IsA("Sound") and d.Name ~= "AE_Prev" then
-							local okP, isp = pcall(function() return d.IsPlaying end)
-							if (not onlyPlay) or (okP and isp) then
-								local id, uri = parseId(d.SoundId)
-								if id and not seen[id] then
-									seen[id] = true
-									cnt = cnt + 1
-									local r = Instance.new("Frame")
-									r.Size = UDim2.new(1, -6, 0, 34)
-									r.BackgroundColor3 = T.Card
-									r.BorderSizePixel = 0
-									r.Parent = SScr
-									mkCorner(r, 6)
-
-									local pb = mkBtn(r, ">", UDim2.fromOffset(24, 24), UDim2.fromOffset(5, 5), Color3.fromRGB(58, 36, 26), 11)
-									pb.MouseButton1Click:Connect(function()
-										local p = playAudio(uri, function()
-											if pb.Parent then pb.Text = ">" end
-										end)
-										pb.Text = p and "[]" or ">"
-									end)
-
-									local lb = Instance.new("TextLabel")
-									lb.Size = UDim2.new(1, -118, 1, 0)
-									lb.Position = UDim2.fromOffset(34, 0)
-									lb.BackgroundTransparency = 1
-									lb.Font = Enum.Font.Code
-									lb.Text = d.Name .. " | " .. id
-									lb.TextColor3 = T.Txt
-									lb.TextSize = 10
-									lb.TextXAlignment = Enum.TextXAlignment.Left
-									lb.Parent = r
-									pcall(function() lb.TextTruncate = Enum.TextTruncate.AtEnd end)
-
-									mkBtn(r, "ID", UDim2.fromOffset(36, 22), UDim2.new(1, -78, 0.5, -11), T.AccD, 9).MouseButton1Click:Connect(function()
-										if copyClip(id) then toast("Copied " .. id) end
-									end)
-									mkBtn(r, "URI", UDim2.fromOffset(36, 22), UDim2.new(1, -39, 0.5, -11), T.Hov, 9).MouseButton1Click:Connect(function()
-										if copyClip(uri) then toast("Copied URI") end
-									end)
-								end
-							end
-						end
-					end
-				end
-			end
-			toast("Found " .. cnt .. " sounds")
-		end
-		sB1.MouseButton1Click:Connect(function() loadSounds(true) end)
-		sB2.MouseButton1Click:Connect(function() loadSounds(false) end)
-
-		-- WORLD TAB
-		local WP = Pages.World
-		local wL = Instance.new("UIListLayout")
-		wL.Padding = UDim.new(0, 6)
-		wL.Parent = WP
-
-		local function mkWBtn(title, col, fn)
-			local b = mkBtn(WP, title, UDim2.new(1, 0, 0, 34), UDim2.new(), T.Card, 11)
-			mkStroke(b, col)
-			b.MouseButton1Click:Connect(fn)
-		end
-
-		mkWBtn("Scan All Overhead Nametags (Live)", T.Pur, function()
-			setTab("Inspect")
-			if not S.Keep then clearList(true) end
-			TargetLbl.Text = "[World] Overhead BillboardGuis"
-			local w = {}
-			local roots = getGuiContainers()
-			table.insert(roots, workspace)
-			for _, cont in ipairs(roots) do
-				local ok, ds = pcall(function() return cont:GetDescendants() end)
-				if ok and type(ds) == "table" then
-					for _, g in ipairs(ds) do
-						if g:IsA("BillboardGui") and g.Name ~= GUI_NAME then
-							for _, d in ipairs(g:GetDescendants()) do
-								if d:IsA("ImageLabel") or d:IsA("ImageButton") or d:IsA("VideoFrame") then
-									scanInst(d, w)
-								end
-							end
-						end
-					end
-				end
-			end
-			toast("Scanned nametags (" .. #S.List .. " IDs)")
-		end)
-
-		mkWBtn("Scan Skybox & Lighting", T.Acc, function()
-			setTab("Inspect")
-			if not S.Keep then clearList(true) end
-			TargetLbl.Text = "[World] Sky & Lighting"
-			for _, d in ipairs(Lighting:GetDescendants()) do
-				scanInst(d, nil)
-			end
-			toast("Scanned Lighting (" .. #S.List .. " IDs)")
-		end)
-
-		mkWBtn("Scan All Game UI Icons", T.Grn, function()
-			setTab("Inspect")
-			if not S.Keep then clearList(true) end
-			TargetLbl.Text = "[World] Game PlayerGui"
-			local w = {}
-			if PG then
-				for _, ch in ipairs(PG:GetChildren()) do
-					if ch.Name ~= GUI_NAME then
-						for _, d in ipairs(ch:GetDescendants()) do
-							if d:IsA("ImageLabel") or d:IsA("ImageButton") then
-								scanInst(d, w)
-							end
-						end
-					end
-				end
-			end
-			toast("Scanned Game UI (" .. #S.List .. " IDs)")
-		end)
-
-		mkWBtn("Scan All Playing Animations", Color3.fromRGB(218, 96, 172), function()
-			setTab("Inspect")
-			if not S.Keep then clearList(true) end
-			TargetLbl.Text = "[World] Live Animations"
-			for _, d in ipairs(workspace:GetDescendants()) do
-				if d:IsA("Animator") then
-					scanInst(d, nil)
-				end
-			end
-			toast("Scanned Animations (" .. #S.List .. " IDs)")
-		end)
-
-		mkWBtn("Deep Workspace Scan (Lag-Free)", T.Gld, function()
-			if S.Deep then toast("Already scanning...") return end
-			S.Deep = true
-			setTab("Inspect")
-			if not S.Keep then clearList(true) end
-			TargetLbl.Text = "[World] Deep Scan..."
-			spawnFn(function()
-				local ds = workspace:GetDescendants()
-				for i, d in ipairs(ds) do
-					if not S.Run then break end
-					if PROPS[d.ClassName] then
-						scanInst(d, nil)
-					end
-					if i % 300 == 0 then
-						StatLbl.Text = "Scanning " .. i .. "/" .. #ds
-						waitFn()
-					end
-				end
-				S.Deep = false
-				TargetLbl.Text = "[World] Deep Scan Done"
-				applyFilter()
-				toast("Done (" .. #S.List .. " IDs)")
-			end)
-		end)
-
-		-- Raycast (PC Click + Mobile Tap) & Character Touch
-		local function rayPos(x, y, vpMode)
-			local c = workspace.CurrentCamera
-			if not c then return nil end
-			local r = vpMode and c:ViewportPointToRay(x, y) or c:ScreenPointToRay(x, y)
-			local p = RaycastParams.new()
-			p.FilterType = Enum.RaycastFilterType.Exclude
-			p.IgnoreWater = true
-			p.FilterDescendantsInstances = LP.Character and { LP.Character } or {}
-			local res = workspace:Raycast(r.Origin, r.Direction * 1000, p)
-			return res and res.Instance or nil
-		end
-
-		addC(S.Conns, RunService.RenderStepped:Connect(function()
-			if not S.Run or not S.Point or S.Min or S.Tab ~= "Inspect" or (UIS.TouchEnabled and not UIS.MouseEnabled) then
-				HoverBox.Adornee = nil
-				return
-			end
-			local m = UIS:GetMouseLocation()
-			local h = rayPos(m.X, m.Y, true)
-			HoverBox.Adornee = (h and h:IsA("BasePart") and not h:IsA("Terrain")) and getRoot(h) or nil
-		end))
-
-		addC(S.Conns, UIS.InputBegan:Connect(function(inp, gp)
-			if gp or not S.Run then return end
-			if inp.KeyCode == Enum.KeyCode.RightShift then
-				S.Min = not S.Min
-				Main.Visible = not S.Min
-				Dock.Visible = S.Min
-				return
-			end
-			if S.Point and inp.UserInputType == Enum.UserInputType.MouseButton1 then
-				local h = rayPos(inp.Position.X, inp.Position.Y, false)
-				if h then inspectPart(h, "Point") end
-			end
-		end))
-
 		pcall(function()
-			addC(S.Conns, UIS.TouchTapInWorld:Connect(function(pos, ui)
-				if ui or not S.Run or not S.Point then return end
-				local h = rayPos(pos.X, pos.Y, false)
-				if h then inspectPart(h, "Tap") end
-			end))
+			local encoded = HttpService:JSONEncode(historyItems)
+			writefile(HISTORY_FILE, encoded)
 		end)
+	end
 
-		local function bindChar(ch)
-			clrC(S.TConns)
-			if not ch then return end
-			local function hook(pt)
-				if not pt:IsA("BasePart") then return end
-				addC(S.TConns, pt.Touched:Connect(function(hit)
-					if not S.Run or not S.Touch or not hit or not hit:IsA("BasePart") or hit:IsA("Terrain") or hit:IsDescendantOf(ch) then
-						return
-					end
-					local rt = getRoot(hit)
-					local now = clockFn()
-					if S.Cooldown[rt] and (now - S.Cooldown[rt]) < 1.5 then return end
-					S.Cooldown[rt] = now
-					inspectPart(hit, "Touch")
-				end))
-			end
-			for _, d in ipairs(ch:GetDescendants()) do
-				hook(d)
-			end
-			addC(S.TConns, ch.DescendantAdded:Connect(hook))
+	local function loadHistoryFromDisk()
+		if type(readfile) ~= "function" then
+			return {}
 		end
-
-		if LP.Character then bindChar(LP.Character) end
-		addC(S.Conns, LP.CharacterAdded:Connect(bindChar))
-
-		-- Dragging, Minimize & Close
-		local function mkDrag(hdl, frm)
-			local drg, mov, dInp, dStart, sPos = false, false, nil, nil, nil
-			addC(S.Conns, hdl.InputBegan:Connect(function(i)
-				if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-					drg = true
-					mov = false
-					dStart = i.Position
-					sPos = frm.Position
-					i.Changed:Connect(function()
-						if i.UserInputState == Enum.UserInputState.End then
-							drg = false
-						end
-					end)
-				end
-			end))
-			addC(S.Conns, hdl.InputChanged:Connect(function(i)
-				if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
-					dInp = i
-				end
-			end))
-			addC(S.Conns, UIS.InputChanged:Connect(function(i)
-				if drg and (i == dInp or i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-					local d = i.Position - dStart
-					if d.Magnitude > 5 then mov = true end
-					local sc = (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize) or Vector2.new(840, 400)
-					local sz = frm.AbsoluteSize
-					local nx = math.clamp(sPos.X.Scale * sc.X + sPos.X.Offset + d.X, 4, math.max(4, sc.X - sz.X - 4))
-					local ny = math.clamp(sPos.Y.Scale * sc.Y + sPos.Y.Offset + d.Y, 4, math.max(4, sc.Y - sz.Y - 4))
-					frm.Position = UDim2.fromOffset(math.floor(nx), math.floor(ny))
-				end
-			end))
-			return function() return mov end
+		local exists = true
+		if type(isfile) == "function" then
+			local ok, res = pcall(isfile, HISTORY_FILE)
+			exists = ok and res == true
 		end
-
-		mkDrag(Header, Main)
-		local dockDrag = mkDrag(Dock, Dock)
-
-		MinBtn.MouseButton1Click:Connect(function()
-			S.Min = true
-			HoverBox.Adornee = nil
-			Main.Visible = false
-			Dock.Visible = true
+		if not exists then
+			return {}
+		end
+		local ok, raw = pcall(readfile, HISTORY_FILE)
+		if not ok or type(raw) ~= "string" or raw == "" then
+			return {}
+		end
+		local ok2, decoded = pcall(function()
+			return HttpService:JSONDecode(raw)
 		end)
+		if ok2 and type(decoded) == "table" then
+			return decoded
+		end
+		return {}
+	end
 
-		Dock.MouseButton1Click:Connect(function()
-			if not dockDrag() then
-				S.Min = false
-				Dock.Visible = false
-				Main.Visible = true
+	local function extractNumericId(raw)
+		if raw == nil then
+			return nil
+		end
+		local s = tostring(raw)
+		if s == "" then
+			return nil
+		end
+		local id = string.match(s, "rbxassetid://(%d+)")
+			or string.match(s, "[?&]id=(%d+)")
+			or string.match(s, "id=(%d+)")
+			or string.match(s, "^%s*(%d+)%s*$")
+		if id and id ~= "0" then
+			return id
+		end
+		return nil
+	end
+
+	local function getTimeStamp()
+		local ok, ts = pcall(function()
+			return os.date("%H:%M:%S")
+		end)
+		return (ok and ts) or "00:00:00"
+	end
+
+	local function resolveAssetName(id, onResolved)
+		if assetNameCache[id] then
+			if assetNameCache[id] ~= "" then
+				onResolved(assetNameCache[id])
+			end
+			return
+		end
+		if nameSubscribers[id] then
+			table.insert(nameSubscribers[id], onResolved)
+			return
+		end
+		nameSubscribers[id] = { onResolved }
+		task.spawn(function()
+			local numId = tonumber(id)
+			local resolved = ""
+			if numId then
+				local ok, info = pcall(function()
+					return MarketplaceService:GetProductInfo(numId)
+				end)
+				if ok and type(info) == "table" and type(info.Name) == "string" and info.Name ~= "" then
+					resolved = info.Name
+				end
+			end
+			assetNameCache[id] = resolved
+			local subs = nameSubscribers[id]
+			nameSubscribers[id] = nil
+			if resolved ~= "" and subs then
+				for _, cb in ipairs(subs) do
+					pcall(cb, resolved)
+				end
 			end
 		end)
+	end
 
-		CloseBtn.MouseButton1Click:Connect(function()
-			S.Run = false
-			stopAudio()
-			clrC(S.TConns)
-			clrC(S.WConns)
-			clrC(S.Conns)
-			pcall(function() HoverBox:Destroy() end)
-			pcall(function() SG:Destroy() end)
-		end)
+	local function mountGui(gui)
+		local parented = false
+		if type(gethui) == "function" then
+			local ok, hui = pcall(gethui)
+			if ok and hui then
+				local ok2 = pcall(function()
+					gui.Parent = hui
+				end)
+				parented = ok2 and gui.Parent ~= nil
+			end
+		end
+		if not parented then
+			local ok = pcall(function()
+				gui.Parent = game:GetService("CoreGui")
+			end)
+			parented = ok and gui.Parent ~= nil
+		end
+		if not parented then
+			local pg = LocalPlayer:WaitForChild("PlayerGui", 10)
+			if pg then
+				gui.Parent = pg
+			end
+		end
+	end
 
-		pcall(loadPlayers)
-		notify("Asset ID Extractor PRO", "Loaded! Tap objects or use tabs.")
-	end, function(e)
-		return tostring(e)
+	local function removeExistingTools()
+		local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+		if bp then
+			for _, child in ipairs(bp:GetChildren()) do
+				if child:IsA("Tool") and child.Name == TOOL_NAME then
+					child:Destroy()
+				end
+			end
+		end
+		local char = LocalPlayer.Character
+		if char then
+			for _, child in ipairs(char:GetChildren()) do
+				if child:IsA("Tool") and child.Name == TOOL_NAME then
+					child:Destroy()
+				end
+			end
+		end
+	end
+
+	-- Build UI
+	local ScreenGui = Instance.new("ScreenGui")
+	ScreenGui.Name = GUI_NAME
+	ScreenGui.ResetOnSpawn = false
+	ScreenGui.IgnoreGuiInset = true
+	ScreenGui.DisplayOrder = 999999
+	ScreenGui.Enabled = true
+	mountGui(ScreenGui)
+
+	local Main = Instance.new("Frame")
+	Main.Name = "Main"
+	Main.Size = UDim2.new(0, 336, 0, 405)
+	Main.Position = UDim2.new(0.5, -168, 0.5, -202)
+	Main.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+	Main.BorderSizePixel = 0
+	Main.Active = true
+	Main.Parent = ScreenGui
+	addCorner(Main, 10)
+
+	pcall(function()
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(58, 66, 86)
+		stroke.Thickness = 1
+		stroke.Parent = Main
 	end)
 
-	if not okMain then
-		warn("[AssetIdExtractor] Startup Error:", errMain)
-		notify("AssetIdExtractor Error", tostring(errMain))
+	-- Top Bar (Draggable)
+	local TopBar = Instance.new("Frame")
+	TopBar.Name = "TopBar"
+	TopBar.Size = UDim2.new(1, 0, 0, 34)
+	TopBar.BackgroundColor3 = Color3.fromRGB(26, 30, 40)
+	TopBar.BorderSizePixel = 0
+	TopBar.Parent = Main
+	addCorner(TopBar, 10)
+
+	local Title = Instance.new("TextLabel")
+	Title.Size = UDim2.new(1, -76, 1, 0)
+	Title.Position = UDim2.new(0, 12, 0, 0)
+	Title.BackgroundTransparency = 1
+	Title.Font = Enum.Font.GothamBold
+	Title.Text = "Decal / Video / VFX Finder"
+	Title.TextColor3 = Color3.fromRGB(235, 240, 250)
+	Title.TextSize = 13
+	Title.TextXAlignment = Enum.TextXAlignment.Left
+	Title.Parent = TopBar
+
+	local MinBtn = Instance.new("TextButton")
+	MinBtn.Size = UDim2.new(0, 26, 0, 24)
+	MinBtn.Position = UDim2.new(1, -60, 0, 5)
+	MinBtn.BackgroundColor3 = Color3.fromRGB(42, 48, 64)
+	MinBtn.BorderSizePixel = 0
+	MinBtn.Font = Enum.Font.GothamBold
+	MinBtn.Text = "-"
+	MinBtn.TextColor3 = Color3.fromRGB(230, 235, 245)
+	MinBtn.TextSize = 15
+	MinBtn.Parent = TopBar
+	addCorner(MinBtn, 6)
+
+	local CloseBtn = Instance.new("TextButton")
+	CloseBtn.Size = UDim2.new(0, 26, 0, 24)
+	CloseBtn.Position = UDim2.new(1, -30, 0, 5)
+	CloseBtn.BackgroundColor3 = Color3.fromRGB(165, 52, 62)
+	CloseBtn.BorderSizePixel = 0
+	CloseBtn.Font = Enum.Font.GothamBold
+	CloseBtn.Text = "X"
+	CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	CloseBtn.TextSize = 13
+	CloseBtn.Parent = TopBar
+	addCorner(CloseBtn, 6)
+
+	-- Content Container
+	local Body = Instance.new("Frame")
+	Body.Name = "Body"
+	Body.Size = UDim2.new(1, 0, 1, -34)
+	Body.Position = UDim2.new(0, 0, 0, 34)
+	Body.BackgroundTransparency = 1
+	Body.Parent = Main
+
+	-- Tab Switcher Bar (Scanner | History)
+	local TabBar = Instance.new("Frame")
+	TabBar.Size = UDim2.new(1, -16, 0, 26)
+	TabBar.Position = UDim2.new(0, 8, 0, 6)
+	TabBar.BackgroundColor3 = Color3.fromRGB(13, 15, 20)
+	TabBar.BorderSizePixel = 0
+	TabBar.Parent = Body
+	addCorner(TabBar, 7)
+
+	local ScannerTabBtn = Instance.new("TextButton")
+	ScannerTabBtn.Size = UDim2.new(0.5, -3, 1, -4)
+	ScannerTabBtn.Position = UDim2.new(0, 2, 0, 2)
+	ScannerTabBtn.BackgroundColor3 = Color3.fromRGB(46, 92, 178)
+	ScannerTabBtn.BorderSizePixel = 0
+	ScannerTabBtn.Font = Enum.Font.GothamBold
+	ScannerTabBtn.Text = "Scanner (0)"
+	ScannerTabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	ScannerTabBtn.TextSize = 11
+	ScannerTabBtn.Parent = TabBar
+	addCorner(ScannerTabBtn, 5)
+
+	local HistoryTabBtn = Instance.new("TextButton")
+	HistoryTabBtn.Size = UDim2.new(0.5, -3, 1, -4)
+	HistoryTabBtn.Position = UDim2.new(0.5, 1, 0, 2)
+	HistoryTabBtn.BackgroundColor3 = Color3.fromRGB(26, 30, 40)
+	HistoryTabBtn.BorderSizePixel = 0
+	HistoryTabBtn.Font = Enum.Font.Gotham
+	HistoryTabBtn.Text = "History (0)"
+	HistoryTabBtn.TextColor3 = Color3.fromRGB(175, 185, 205)
+	HistoryTabBtn.TextSize = 11
+	HistoryTabBtn.Parent = TabBar
+	addCorner(HistoryTabBtn, 5)
+
+	-- Control Bar
+	local Controls = Instance.new("Frame")
+	Controls.Size = UDim2.new(1, -16, 0, 26)
+	Controls.Position = UDim2.new(0, 8, 0, 38)
+	Controls.BackgroundTransparency = 1
+	Controls.Parent = Body
+
+	local function makeBtn(text, xScale, wScale, xOff, wOff, bg)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(wScale, wOff, 1, 0)
+		b.Position = UDim2.new(xScale, xOff, 0, 0)
+		b.BackgroundColor3 = bg
+		b.BorderSizePixel = 0
+		b.Font = Enum.Font.GothamBold
+		b.Text = text
+		b.TextColor3 = Color3.fromRGB(240, 244, 252)
+		b.TextSize = 11
+		b.Parent = Controls
+		addCorner(b, 6)
+		return b
 	end
-end)()
+
+	local ModeBtn = makeBtn("Model", 0, 0.24, 0, -3, Color3.fromRGB(46, 92, 178))
+	local WatchBtn = makeBtn("Watch: ON", 0.24, 0.30, 1, -3, Color3.fromRGB(36, 130, 84))
+	local CopyAllBtn = makeBtn("Copy All", 0.54, 0.26, 2, -3, Color3.fromRGB(42, 52, 72))
+	local ClearBtn = makeBtn("Clear", 0.80, 0.20, 3, -3, Color3.fromRGB(64, 44, 52))
+
+	-- Status Label
+	local Status = Instance.new("TextLabel")
+	Status.Size = UDim2.new(1, -16, 0, 20)
+	Status.Position = UDim2.new(0, 8, 0, 68)
+	Status.BackgroundTransparency = 1
+	Status.Font = Enum.Font.Gotham
+	Status.Text = "Equip 'Decal Finder' & click/tap any object"
+	Status.TextColor3 = Color3.fromRGB(165, 178, 202)
+	Status.TextSize = 11
+	Status.TextXAlignment = Enum.TextXAlignment.Left
+	pcall(function()
+		Status.TextTruncate = Enum.TextTruncate.AtEnd
+	end)
+	Status.Parent = Body
+
+	local function makeScrollList(visible)
+		local sf = Instance.new("ScrollingFrame")
+		sf.Size = UDim2.new(1, -16, 1, -98)
+		sf.Position = UDim2.new(0, 8, 0, 90)
+		sf.BackgroundColor3 = Color3.fromRGB(13, 15, 20)
+		sf.BorderSizePixel = 0
+		sf.ScrollBarThickness = 5
+		sf.ScrollBarImageColor3 = Color3.fromRGB(80, 96, 128)
+		sf.CanvasSize = UDim2.new(0, 0, 0, 0)
+		sf.Visible = visible
+		sf.Parent = Body
+		addCorner(sf, 8)
+
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, 6)
+		pad.PaddingBottom = UDim.new(0, 6)
+		pad.PaddingLeft = UDim.new(0, 6)
+		pad.PaddingRight = UDim.new(0, 6)
+		pad.Parent = sf
+
+		local lay = Instance.new("UIListLayout")
+		lay.Padding = UDim.new(0, 6)
+		lay.SortOrder = Enum.SortOrder.LayoutOrder
+		lay.Parent = sf
+
+		track(lay:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+			sf.CanvasSize = UDim2.new(0, 0, 0, lay.AbsoluteContentSize.Y + 12)
+		end))
+
+		return sf, lay
+	end
+
+	local ListFrame, ListLayout = makeScrollList(true)
+	local HistoryFrame, HistoryLayout = makeScrollList(false)
+
+	local function updateTabCounts()
+		ScannerTabBtn.Text = "Scanner (" .. #foundItems .. ")"
+		HistoryTabBtn.Text = "History (" .. #historyItems .. ")"
+	end
+
+	local function switchTab(tabName)
+		activeTab = tabName
+		local isScanner = (tabName == "Scanner")
+		ListFrame.Visible = isScanner
+		HistoryFrame.Visible = not isScanner
+
+		ScannerTabBtn.BackgroundColor3 = isScanner and Color3.fromRGB(46, 92, 178) or Color3.fromRGB(26, 30, 40)
+		ScannerTabBtn.TextColor3 = isScanner and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 185, 205)
+		ScannerTabBtn.Font = isScanner and Enum.Font.GothamBold or Enum.Font.Gotham
+
+		HistoryTabBtn.BackgroundColor3 = (not isScanner) and Color3.fromRGB(46, 92, 178) or Color3.fromRGB(26, 30, 40)
+		HistoryTabBtn.TextColor3 = (not isScanner) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(175, 185, 205)
+		HistoryTabBtn.Font = (not isScanner) and Enum.Font.GothamBold or Enum.Font.Gotham
+
+		if isScanner then
+			Status.Text = watchedRoot and ("Watching " .. watchedRoot.Name .. " (Total: " .. #foundItems .. ")") or "Equip 'Decal Finder' & click/tap any object"
+		else
+			Status.Text = "History: " .. #historyItems .. " recorded ID(s) with names & sources"
+		end
+	end
+
+	track(ScannerTabBtn.MouseButton1Click:Connect(function()
+		switchTab("Scanner")
+	end))
+
+	track(HistoryTabBtn.MouseButton1Click:Connect(function()
+		switchTab("History")
+	end))
+
+	-- Dragging (PC + Mobile Touch)
+	do
+		local dragging = false
+		local dragStart, startPos
+
+		track(TopBar.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				dragStart = input.Position
+				startPos = Main.Position
+				input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End then
+						dragging = false
+					end
+				end)
+			end
+		end))
+
+		track(UserInputService.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local delta = input.Position - dragStart
+				Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			end
+		end))
+	end
+
+	local function formatCardHeader(item)
+		local label = item.assetName
+		if label and label ~= "" then
+			return "[" .. item.className .. "] " .. label
+		end
+		return "[" .. item.className .. "] " .. (item.instName or "Unknown")
+	end
+
+	local function formatCardSub(item)
+		local src = item.sourceName and item.sourceName ~= "" and ("Source: " .. item.sourceName) or ""
+		if item.instName and item.instName ~= "" and item.assetName and item.assetName ~= "" then
+			src = item.instName .. (src ~= "" and (" | " .. src) or "")
+		end
+		if item.timestamp and item.timestamp ~= "" then
+			src = (src ~= "" and (src .. " | ") or "") .. item.timestamp
+		end
+		return src ~= "" and src or item.className
+	end
+
+	local function createCard(parentList, parentLayout, item, order)
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, 0, 0, 68)
+		card.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
+		card.BorderSizePixel = 0
+		card.LayoutOrder = order or 0
+		card.Parent = parentList
+		addCorner(card, 7)
+
+		if item.isBadge then
+			local badge = Instance.new("TextLabel")
+			badge.Size = UDim2.new(0, 48, 0, 48)
+			badge.Position = UDim2.new(0, 6, 0, 10)
+			badge.BackgroundColor3 = Color3.fromRGB(
+				item.badgeR or 98,
+				item.badgeG or 62,
+				item.badgeB or 168
+			)
+			badge.BorderSizePixel = 0
+			badge.Font = Enum.Font.GothamBold
+			badge.Text = item.badgeText or "ID"
+			badge.TextColor3 = Color3.fromRGB(245, 248, 255)
+			badge.TextSize = 11
+			badge.Parent = card
+			addCorner(badge, 5)
+		else
+			local thumb = Instance.new("ImageLabel")
+			thumb.Size = UDim2.new(0, 48, 0, 48)
+			thumb.Position = UDim2.new(0, 6, 0, 10)
+			thumb.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+			thumb.BorderSizePixel = 0
+			thumb.Image = item.rbxId
+			thumb.ScaleType = Enum.ScaleType.Fit
+			thumb.Parent = card
+			addCorner(thumb, 5)
+		end
+
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Size = UDim2.new(1, -120, 0, 16)
+		nameLbl.Position = UDim2.new(0, 60, 0, 6)
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Font = Enum.Font.GothamBold
+		nameLbl.Text = formatCardHeader(item)
+		nameLbl.TextColor3 = Color3.fromRGB(235, 240, 250)
+		nameLbl.TextSize = 11
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		pcall(function()
+			nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		end)
+		nameLbl.Parent = card
+
+		local subLbl = Instance.new("TextLabel")
+		subLbl.Size = UDim2.new(1, -120, 0, 14)
+		subLbl.Position = UDim2.new(0, 60, 0, 22)
+		subLbl.BackgroundTransparency = 1
+		subLbl.Font = Enum.Font.Gotham
+		subLbl.Text = formatCardSub(item)
+		subLbl.TextColor3 = Color3.fromRGB(150, 164, 190)
+		subLbl.TextSize = 10
+		subLbl.TextXAlignment = Enum.TextXAlignment.Left
+		pcall(function()
+			subLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		end)
+		subLbl.Parent = card
+
+		local idBox = Instance.new("TextBox")
+		idBox.Size = UDim2.new(1, -120, 0, 22)
+		idBox.Position = UDim2.new(0, 60, 0, 40)
+		idBox.BackgroundColor3 = Color3.fromRGB(16, 18, 25)
+		idBox.BorderSizePixel = 0
+		idBox.Font = Enum.Font.Code
+		idBox.Text = item.rbxId
+		idBox.TextColor3 = Color3.fromRGB(122, 204, 255)
+		idBox.TextSize = 11
+		idBox.TextXAlignment = Enum.TextXAlignment.Left
+		idBox.ClearTextOnFocus = false
+		pcall(function()
+			idBox.TextEditable = false
+		end)
+		idBox.Parent = card
+		addCorner(idBox, 4)
+
+		local copyBtn = Instance.new("TextButton")
+		copyBtn.Size = UDim2.new(0, 48, 0, 30)
+		copyBtn.Position = UDim2.new(1, -54, 0.5, -15)
+		copyBtn.BackgroundColor3 = Color3.fromRGB(46, 92, 178)
+		copyBtn.BorderSizePixel = 0
+		copyBtn.Font = Enum.Font.GothamBold
+		copyBtn.Text = "Copy"
+		copyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		copyBtn.TextSize = 11
+		copyBtn.Parent = card
+		addCorner(copyBtn, 5)
+
+		copyBtn.MouseButton1Click:Connect(function()
+			local ok = copyToClipboard(item.rbxId)
+			copyBtn.Text = ok and "OK!" or "Box"
+			if not ok then
+				pcall(function()
+					idBox:CaptureFocus()
+					idBox.SelectionStart = 1
+					idBox.CursorPosition = #idBox.Text + 1
+				end)
+			end
+			task.delay(1.1, function()
+				if copyBtn and copyBtn.Parent then
+					copyBtn.Text = "Copy"
+				end
+			end)
+		end)
+
+		if parentLayout then
+			parentList.CanvasSize = UDim2.new(0, 0, 0, parentLayout.AbsoluteContentSize.Y + 12)
+		end
+
+		return nameLbl, subLbl
+	end
+
+	local function addToHistory(item)
+		local key = (item.isBadge and ((item.badgeText or "ID") .. ":") or "IMG:") .. item.id
+		if historyMap[key] then
+			return
+		end
+		local entry = {
+			id = item.id,
+			rbxId = item.rbxId,
+			className = item.className,
+			instName = item.instName,
+			sourceName = item.sourceName,
+			assetName = item.assetName or "",
+			timestamp = item.timestamp or getTimeStamp(),
+			isBadge = item.isBadge,
+			badgeText = item.badgeText,
+			badgeR = item.badgeR,
+			badgeG = item.badgeG,
+			badgeB = item.badgeB,
+		}
+		table.insert(historyItems, entry)
+		historyMap[key] = entry
+
+		local hNameLbl, hSubLbl = createCard(HistoryFrame, HistoryLayout, entry, -#historyItems)
+		updateTabCounts()
+		saveHistoryToDisk()
+
+		if entry.assetName == "" then
+			resolveAssetName(entry.id, function(resolved)
+				entry.assetName = resolved
+				if hNameLbl and hNameLbl.Parent then
+					hNameLbl.Text = formatCardHeader(entry)
+				end
+				if hSubLbl and hSubLbl.Parent then
+					hSubLbl.Text = formatCardSub(entry)
+				end
+				saveHistoryToDisk()
+			end)
+		end
+	end
+
+	local function recordAsset(rawVal, label, instName, sourceName, isBadge, badgeText, badgeR, badgeG, badgeB, addedList)
+		local id = extractNumericId(rawVal)
+		if not id then
+			return
+		end
+		local key = (isBadge and ((badgeText or "ID") .. ":") or "IMG:") .. id
+		if foundSet[key] then
+			return
+		end
+		foundSet[key] = true
+
+		local item = {
+			id = id,
+			rbxId = "rbxassetid://" .. id,
+			className = label,
+			instName = instName or "Unknown",
+			sourceName = sourceName or "",
+			assetName = assetNameCache[id] or "",
+			timestamp = getTimeStamp(),
+			isBadge = isBadge == true,
+			badgeText = badgeText,
+			badgeR = badgeR,
+			badgeG = badgeG,
+			badgeB = badgeB,
+		}
+		table.insert(foundItems, item)
+		local sNameLbl, sSubLbl = createCard(ListFrame, ListLayout, item, -#foundItems)
+		if addedList then
+			table.insert(addedList, item)
+		end
+
+		addToHistory(item)
+		updateTabCounts()
+
+		if item.assetName == "" then
+			resolveAssetName(item.id, function(resolved)
+				item.assetName = resolved
+				if sNameLbl and sNameLbl.Parent then
+					sNameLbl.Text = formatCardHeader(item)
+				end
+				if sSubLbl and sSubLbl.Parent then
+					sSubLbl.Text = formatCardSub(item)
+				end
+			end)
+		end
+
+		print(string.format("[DecalFinder] [%s] %s (%s) -> %s (ID: %s)", item.className, item.instName, item.sourceName, item.rbxId, item.id))
+	end
+
+	local function clearCurrentTab()
+		if activeTab == "Scanner" then
+			foundItems = {}
+			foundSet = {}
+			for _, child in ipairs(ListFrame:GetChildren()) do
+				if child:IsA("Frame") then
+					child:Destroy()
+				end
+			end
+			ListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+			updateTabCounts()
+			Status.Text = watchedRoot and ("Scanner cleared. Watching " .. watchedRoot.Name .. "...") or "Scanner cleared (History kept)."
+		else
+			historyItems = {}
+			historyMap = {}
+			for _, child in ipairs(HistoryFrame:GetChildren()) do
+				if child:IsA("Frame") then
+					child:Destroy()
+				end
+			end
+			HistoryFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+			saveHistoryToDisk()
+			updateTabCounts()
+			Status.Text = "History cleared."
+		end
+	end
+
+	-- Extract Decal / Texture / Video / VFX / Animation IDs from a single instance
+	local function inspectInstance(inst, sourceName, added)
+		if not inst then
+			return
+		end
+		local src = sourceName or (inst.Parent and inst.Parent.Name) or inst.Name
+
+		if inst:IsA("VideoFrame") then
+			local ok, val = pcall(function()
+				return inst.Video
+			end)
+			if ok then
+				recordAsset(val, "VideoFrame", inst.Name, src, true, "VIDEO", 168, 52, 96, added)
+			end
+			return
+		end
+
+		if inst:IsA("Animation") then
+			local ok, val = pcall(function()
+				return inst.AnimationId
+			end)
+			if ok then
+				recordAsset(val, "Animation", inst.Name, src, true, "ANIM", 98, 62, 168, added)
+			end
+			return
+		end
+
+		if inst:IsA("Animator") then
+			local ok, tracks = pcall(function()
+				return inst:GetPlayingAnimationTracks()
+			end)
+			if ok and tracks then
+				for _, trackObj in ipairs(tracks) do
+					local anim = trackObj.Animation
+					if anim then
+						recordAsset(anim.AnimationId, "PlayingAnim", anim.Name, src, true, "ANIM", 98, 62, 168, added)
+					end
+				end
+			end
+			return
+		end
+
+		local checks = nil
+		if inst:IsA("Decal") or inst:IsA("Texture") then
+			checks = { { prop = "Texture", label = inst.ClassName } }
+		elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+			local label = inst.ClassName
+			pcall(function()
+				if inst.ImageRectSize and (inst.ImageRectSize.X > 0 or inst.ImageRectSize.Y > 0) then
+					label = "SpriteSheet"
+				end
+			end)
+			checks = { { prop = "Image", label = label } }
+		elseif inst:IsA("ParticleEmitter") then
+			local label = "Particle"
+			pcall(function()
+				if inst.FlipbookLayout and inst.FlipbookLayout ~= Enum.ParticleFlipbookLayout.None then
+					label = "FlipbookVFX"
+				end
+			end)
+			checks = { { prop = "Texture", label = label } }
+		elseif inst:IsA("Beam") or inst:IsA("Trail") then
+			checks = { { prop = "Texture", label = inst.ClassName } }
+		elseif inst:IsA("MeshPart") then
+			checks = { { prop = "TextureID", label = "MeshPart" } }
+		elseif inst:IsA("SpecialMesh") then
+			checks = { { prop = "TextureId", label = "SpecialMesh" } }
+		elseif inst:IsA("SurfaceAppearance") then
+			checks = { { prop = "ColorMap", label = "SurfaceApp" } }
+		elseif inst:IsA("Shirt") then
+			checks = { { prop = "ShirtTemplate", label = "Shirt" } }
+		elseif inst:IsA("Pants") then
+			checks = { { prop = "PantsTemplate", label = "Pants" } }
+		elseif inst:IsA("ShirtGraphic") then
+			checks = { { prop = "Graphic", label = "T-Shirt" } }
+		end
+
+		if not checks then
+			return
+		end
+
+		for _, entry in ipairs(checks) do
+			local ok, val = pcall(function()
+				return inst[entry.prop]
+			end)
+			if ok then
+				recordAsset(val, entry.label, inst.Name, src, false, nil, nil, nil, nil, added)
+			end
+		end
+	end
+
+	-- Attach live property watchers to catch frame-swapping animated decals, videos, VFX, and playing animations
+	local function attachInstanceWatcher(inst, sourceName)
+		if not inst or not watchEnabled then
+			return
+		end
+
+		local function onLiveChange()
+			local liveAdded = {}
+			inspectInstance(inst, sourceName, liveAdded)
+			if #liveAdded > 0 and watchedRoot and activeTab == "Scanner" then
+				Status.Text = string.format("Live +%d on %s (Total: %d)", #liveAdded, watchedRoot.Name, #foundItems)
+			end
+		end
+
+		if inst:IsA("Decal") or inst:IsA("Texture") or inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") then
+			pcall(function()
+				trackWatch(inst:GetPropertyChangedSignal("Texture"):Connect(onLiveChange))
+			end)
+		elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+			pcall(function()
+				trackWatch(inst:GetPropertyChangedSignal("Image"):Connect(onLiveChange))
+			end)
+		elseif inst:IsA("VideoFrame") then
+			pcall(function()
+				trackWatch(inst:GetPropertyChangedSignal("Video"):Connect(onLiveChange))
+			end)
+		elseif inst:IsA("Animator") then
+			pcall(function()
+				trackWatch(inst.AnimationPlayed:Connect(function(trackObj)
+					if trackObj and trackObj.Animation then
+						local liveAdded = {}
+						recordAsset(trackObj.Animation.AnimationId, "PlayingAnim", trackObj.Animation.Name, sourceName, true, "ANIM", 98, 62, 168, liveAdded)
+						if #liveAdded > 0 and watchedRoot and activeTab == "Scanner" then
+							Status.Text = string.format("Live Anim on %s (Total: %d)", watchedRoot.Name, #foundItems)
+						end
+					end
+				end))
+			end)
+		end
+	end
+
+	local function watchRootObject(root)
+		clearWatchers()
+		if not watchEnabled or not root then
+			return
+		end
+		watchedRoot = root
+		local srcName = root.Name
+		attachInstanceWatcher(root, srcName)
+		for _, desc in ipairs(root:GetDescendants()) do
+			attachInstanceWatcher(desc, srcName)
+		end
+		trackWatch(root.DescendantAdded:Connect(function(desc)
+			local liveAdded = {}
+			inspectInstance(desc, srcName, liveAdded)
+			attachInstanceWatcher(desc, srcName)
+			if #liveAdded > 0 and watchedRoot and activeTab == "Scanner" then
+				Status.Text = string.format("Live +%d spawned on %s (Total: %d)", #liveAdded, watchedRoot.Name, #foundItems)
+			end
+		end))
+	end
+
+	local function getScanRoot(target)
+		if scanMode == "Part" then
+			return target
+		end
+		local topModel = nil
+		local cur = target
+		while cur and cur ~= Workspace and cur ~= game do
+			if cur:IsA("Model") then
+				topModel = cur
+			end
+			cur = cur.Parent
+		end
+		return topModel or target
+	end
+
+	local function scanTarget(target)
+		if not target then
+			Status.Text = "Nothing hit. Tap directly on an object."
+			return
+		end
+		local now = os.clock()
+		if now - lastScanTime < 0.15 then
+			return
+		end
+		lastScanTime = now
+
+		local root = getScanRoot(target)
+		local srcName = root.Name
+		local added = {}
+
+		inspectInstance(root, srcName, added)
+		for _, desc in ipairs(root:GetDescendants()) do
+			inspectInstance(desc, srcName, added)
+		end
+
+		if watchEnabled then
+			watchRootObject(root)
+		else
+			clearWatchers()
+		end
+
+		if activeTab == "Scanner" then
+			local watchTag = watchEnabled and " [Watching]" or ""
+			if #added > 0 then
+				Status.Text = string.format("+%d ID(s) on %s (Total: %d)%s", #added, srcName, #foundItems, watchTag)
+			else
+				Status.Text = string.format("No new IDs on %s (Total: %d)%s", srcName, #foundItems, watchTag)
+			end
+		end
+	end
+
+	local function raycastFromRay(ray)
+		if not ray then
+			return nil
+		end
+		local params = RaycastParams.new()
+		local okExclude = pcall(function()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+		end)
+		if not okExclude then
+			pcall(function()
+				params.FilterType = Enum.RaycastFilterType.Blacklist
+			end)
+		end
+		local ignore = {}
+		if LocalPlayer.Character then
+			table.insert(ignore, LocalPlayer.Character)
+		end
+		params.FilterDescendantsInstances = ignore
+		local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+		return result and result.Instance or nil
+	end
+
+	local function raycastViewport(pos)
+		local cam = Workspace.CurrentCamera
+		if not cam then
+			return nil
+		end
+		return raycastFromRay(cam:ViewportPointToRay(pos.X, pos.Y))
+	end
+
+	local function raycastScreen(pos)
+		local cam = Workspace.CurrentCamera
+		if not cam then
+			return nil
+		end
+		return raycastFromRay(cam:ScreenPointToRay(pos.X, pos.Y))
+	end
+
+	-- Button Actions
+	track(ModeBtn.MouseButton1Click:Connect(function()
+		if scanMode == "Model" then
+			scanMode = "Part"
+			ModeBtn.Text = "Part"
+			ModeBtn.BackgroundColor3 = Color3.fromRGB(122, 74, 178)
+		else
+			scanMode = "Model"
+			ModeBtn.Text = "Model"
+			ModeBtn.BackgroundColor3 = Color3.fromRGB(46, 92, 178)
+		end
+	end))
+
+	track(WatchBtn.MouseButton1Click:Connect(function()
+		watchEnabled = not watchEnabled
+		if watchEnabled then
+			WatchBtn.Text = "Watch: ON"
+			WatchBtn.BackgroundColor3 = Color3.fromRGB(36, 130, 84)
+			Status.Text = "Live Watch ON: click an object to record frames."
+		else
+			WatchBtn.Text = "Watch: OFF"
+			WatchBtn.BackgroundColor3 = Color3.fromRGB(72, 78, 94)
+			clearWatchers()
+			Status.Text = "Live Watch OFF (static scan only)."
+		end
+	end))
+
+	track(CopyAllBtn.MouseButton1Click:Connect(function()
+		local sourceList = (activeTab == "History") and historyItems or foundItems
+		if #sourceList == 0 then
+			Status.Text = "Nothing to copy yet."
+			return
+		end
+		local lines = {}
+		for _, item in ipairs(sourceList) do
+			local displayName = (item.assetName and item.assetName ~= "") and item.assetName or item.instName
+			local srcTag = (item.sourceName and item.sourceName ~= "") and (" (" .. item.sourceName .. ")") or ""
+			table.insert(lines, string.format("[%s] %s%s -> %s", item.className, displayName, srcTag, item.rbxId))
+		end
+		local ok = copyToClipboard(table.concat(lines, "\n"))
+		Status.Text = ok and ("Copied " .. #lines .. " " .. activeTab .. " entry(s)!") or "Clipboard unavailable; copy from boxes."
+	end))
+
+	track(ClearBtn.MouseButton1Click:Connect(clearCurrentTab))
+
+	track(MinBtn.MouseButton1Click:Connect(function()
+		isMinimized = not isMinimized
+		Body.Visible = not isMinimized
+		Main.Size = isMinimized and UDim2.new(0, 336, 0, 34) or UDim2.new(0, 336, 0, 405)
+		MinBtn.Text = isMinimized and "+" or "-"
+	end))
+
+	-- Selection Highlight Helper
+	local function clearHoverHighlight()
+		if hoverConn then
+			hoverConn:Disconnect()
+			hoverConn = nil
+		end
+		if selectionBox then
+			selectionBox:Destroy()
+			selectionBox = nil
+		end
+	end
+
+	-- Give & Wire Up the Tool
+	local function giveTool()
+		if isClosed then
+			return
+		end
+		removeExistingTools()
+
+		local bp = LocalPlayer:WaitForChild("Backpack", 10)
+		if not bp then
+			return
+		end
+
+		local tool = Instance.new("Tool")
+		tool.Name = TOOL_NAME
+		tool.ToolTip = "Click or tap any object/player to find Decal, Video, VFX & Animation IDs"
+		tool.RequiresHandle = false
+		tool.CanBeDropped = false
+		tool.Parent = bp
+
+		tool.Equipped:Connect(function()
+			toolEquipped = true
+			if activeTab == "Scanner" then
+				Status.Text = "Tool equipped! Click/tap any object or player."
+			end
+
+			clearHoverHighlight()
+			pcall(function()
+				selectionBox = Instance.new("SelectionBox")
+				selectionBox.Name = "DecalFinderHover"
+				selectionBox.Color3 = Color3.fromRGB(80, 190, 255)
+				selectionBox.LineThickness = 0.04
+				selectionBox.SurfaceTransparency = 0.85
+				selectionBox.SurfaceColor3 = Color3.fromRGB(80, 190, 255)
+				selectionBox.Parent = ScreenGui
+
+				local mouse = LocalPlayer:GetMouse()
+				hoverConn = mouse.Move:Connect(function()
+					if selectionBox and toolEquipped then
+						local target = mouse.Target
+						if target and (not LocalPlayer.Character or not target:IsDescendantOf(LocalPlayer.Character)) then
+							selectionBox.Adornee = (scanMode == "Model") and getScanRoot(target) or target
+						else
+							selectionBox.Adornee = nil
+						end
+					end
+				end)
+			end)
+		end)
+
+		tool.Unequipped:Connect(function()
+			toolEquipped = false
+			clearHoverHighlight()
+		end)
+
+		tool.Activated:Connect(function()
+			local mouse = LocalPlayer:GetMouse()
+			local target = mouse and mouse.Target or nil
+			if not target or (LocalPlayer.Character and target:IsDescendantOf(LocalPlayer.Character)) then
+				target = raycastViewport(UserInputService:GetMouseLocation())
+			end
+			scanTarget(target)
+		end)
+	end
+
+	-- Mobile tap support while tool is equipped (uses ScreenPointToRay for exact mobile touch coords)
+	track(UserInputService.TouchTapInWorld:Connect(function(touchPos, gameProcessed)
+		if gameProcessed or not toolEquipped then
+			return
+		end
+		local target = raycastScreen(touchPos)
+		scanTarget(target)
+	end))
+
+	-- Re-give tool on respawn
+	track(LocalPlayer.CharacterAdded:Connect(function()
+		task.wait(0.5)
+		if not isClosed then
+			giveTool()
+		end
+	end))
+
+	-- Full Cleanup
+	local function cleanup()
+		isClosed = true
+		toolEquipped = false
+		clearHoverHighlight()
+		clearWatchers()
+		for _, conn in ipairs(connections) do
+			pcall(function()
+				conn:Disconnect()
+			end)
+		end
+		connections = {}
+		removeExistingTools()
+		if ScreenGui and ScreenGui.Parent then
+			ScreenGui:Destroy()
+		end
+		env._DecalIdFinderCleanup = nil
+	end
+
+	env._DecalIdFinderCleanup = cleanup
+	track(CloseBtn.MouseButton1Click:Connect(cleanup))
+
+	-- Load any saved history from previous runs
+	do
+		local saved = loadHistoryFromDisk()
+		for _, entry in ipairs(saved) do
+			if type(entry) == "table" and entry.id and entry.rbxId then
+				local key = (entry.isBadge and ((entry.badgeText or "ID") .. ":") or "IMG:") .. tostring(entry.id)
+				if not historyMap[key] then
+					table.insert(historyItems, entry)
+					historyMap[key] = entry
+					createCard(HistoryFrame, HistoryLayout, entry, -#historyItems)
+				end
+			end
+		end
+		updateTabCounts()
+	end
+
+	-- Start
+	giveTool()
+	notify("Decal & VFX Finder", "Tool ready! History loaded (" .. #historyItems .. ").")
+	print("[DecalFinder] v3.1 Loaded! Equip 'Decal Finder' and tap any object.")
+end
+
+local ok, err = pcall(main)
+if not ok then
+	warn("[DecalFinder] Startup error: " .. tostring(err))
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = "Decal Finder Error",
+			Text = tostring(err),
+			Duration = 6,
+		})
+	end)
+end
