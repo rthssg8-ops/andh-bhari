@@ -159,9 +159,11 @@ local T = {
 }
 
 local function sfx(id, vol, pitch)
+    local cleanId = tostring(id or ""):match("^%d+$")
+    if not cleanId then return end
     pcall(function()
         local s = Instance.new("Sound")
-        s.SoundId = "rbxassetid://" .. tostring(id)
+        s.SoundId = "rbxassetid://" .. cleanId
         s.Volume = vol or 0.4
         s.PlaybackSpeed = pitch or 1
         s.Parent = SoundService
@@ -75404,24 +75406,34 @@ pcall(function()
 end)
 MusicPlayer.Switching = false
 MusicPlayer.Last = 1
-MusicPlayer.PlayMusic = function(i)
+MusicPlayer.PlayMusic = function(i, _tries)
 	if MusicPlayer.Switching then return end
+	if not MusicPlayer.Database or #MusicPlayer.Database == 0 then return end
+	_tries = (_tries or 0) + 1
+	if _tries > math.min(#MusicPlayer.Database, 8) then
+		MusicPlayer.Switching = false
+		return
+	end
 	MusicPlayer.Switching = true
 	local last = MusicPlayer.LastMusic
 	if not i then
-		i = last
-		while i == last do
-			i = math.random(1, #MusicPlayer.Database)
-			task.wait()
+		if #MusicPlayer.Database == 1 then
+			i = 1
+		else
+			i = last
+			while i == last do
+				i = math.random(1, #MusicPlayer.Database)
+				task.wait()
+			end
 		end
 	end
 	MusicPlayer.LastMusic = i
 	local hi = MusicPlayer.Database[i]
-	local soundid, soundname = hi[1], hi[2]
+	local soundid, soundname = hi and hi[1] or "", hi and hi[2] or ""
 	local s, id = pcall(isfile, soundid)
 	if s and id then
 		s, id = pcall(getcustomasset, soundid)
-		if s then
+		if s and type(id) == "string" and (id:find("^rbxassetid://%d+$") or id:find("^rbxasset://") or id:find("^rbxcustomasset://")) then
 			soundid = id
 		else
 			soundid = ""
@@ -75431,7 +75443,7 @@ MusicPlayer.PlayMusic = function(i)
 	end
 	if #soundid == 0 then
 		MusicPlayer.Switching = false
-		return MusicPlayer.PlayMusic()
+		return MusicPlayer.PlayMusic(nil, _tries)
 	end
 	UISound.Music.SoundId = soundid
 	UISound.Music.Name = soundname
@@ -77011,7 +77023,7 @@ UISound.MovesetMusic.Name = "(unknown)"
 UISound.MovesetMusic:SetAttribute("Volume", 1)
 local function SetOverrideMovesetMusic(soundid, soundname, volume, region)
 	if soundid then
-		UISound.MovesetMusic.SoundId = soundid
+		if type(soundid) == "string" and (soundid:find("^rbxassetid://%d+$") or soundid:find("^rbxasset://") or soundid:find("^rbxcustomasset://")) then UISound.MovesetMusic.SoundId = soundid else UISound.MovesetMusic.SoundId = "" end
 		UISound.MovesetMusic.Name = soundname or "(unknown)"
 		if volume ~= nil then
 			UISound.MovesetMusic:SetAttribute("Volume", volume)
@@ -77048,7 +77060,7 @@ UISound.DanceMusic.Name = "(unknown)"
 UISound.DanceMusic:SetAttribute("Volume", 1)
 local function SetOverrideDanceMusic(soundid, soundname, volume, region)
 	if soundid then
-		UISound.DanceMusic.SoundId = soundid
+		if type(soundid) == "string" and (soundid:find("^rbxassetid://%d+$") or soundid:find("^rbxasset://") or soundid:find("^rbxcustomasset://")) then UISound.DanceMusic.SoundId = soundid else UISound.DanceMusic.SoundId = "" end
 		UISound.DanceMusic.Name = soundname or "(unknown)"
 		if volume ~= nil then
 			UISound.DanceMusic:SetAttribute("Volume", volume)
